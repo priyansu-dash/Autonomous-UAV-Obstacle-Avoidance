@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Large binary files (tracked via Git LFS or excluded)
+map_mesh.obj
+
+# CV content (personal, not project code)
+cv_content.txt
+
+# Gazebo / PX4 runtime artifacts
+/tmp/px4*
+*.ulg
