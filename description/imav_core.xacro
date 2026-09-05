@@ -1,0 +1,156 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" >
+
+    <link name="base_link">
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="2.0"/>
+            <inertia ixx="0.02166666666666667" ixy="0" ixz="0" iyy="0.02166666666666667" iyz="0" izz="0.04000000000000001"/>
+        </inertial>
+        <visual name="base_link_visual">
+            <origin xyz="0 0 0.025" rpy="1.5707963 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/frame_only_part.stl" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <visual name="motor_0">
+            <origin xyz="0.264 0.045 0.4" rpy="1.5707963 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/x500_base/meshes/5010Base.dae" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <visual name="motor_1">
+            <origin xyz="-0.085 0.085 0.4" rpy="1.5707963 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/x500_base/meshes/5010Base.dae" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <visual name="motor_2">
+            <origin xyz="-0.085 -0.435 0.4" rpy="1.5707963 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/x500_base/meshes/5010Base.dae" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <visual name="motor_3">
+            <origin xyz="0.264 -0.4 0.4" rpy="1.5707963 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/x500_base/meshes/5010Base.dae" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <collision name="base_link_collision_0">
+            <origin xyz="0 0 0.007" rpy="1.5707963 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/frame_only_part.stl" scale=".002 .002 .002"/>
+            </geometry>
+        </collision>
+    </link>
+
+    <joint name="rotor_0_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="rotor_0"/>
+        <origin xyz="0.264 0.045 0.4" rpy="1.5707963 0 0"/>
+        <axis xyz="0 0 1"/>
+    </joint>
+
+    <link name="rotor_0">
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="0.01"/>
+            <inertia ixx="1e-06" ixy="0" ixz="0" iyy="1e-06" iyz="0" izz="1e-06"/>
+        </inertial>
+        <visual name="rotor_0_visual">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CCW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <collision name="rotor_0_collision">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CCW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </collision>
+    </link>
+
+    <joint name="rotor_1_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="rotor_1"/>
+        <origin xyz="-0.085 0.085 0.4" rpy="1.5707963 0 0"/>
+        <axis xyz="0 0 1"/>
+    </joint>
+
+    <link name="rotor_1">
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="0.01"/>
+            <inertia ixx="1e-06" ixy="0" ixz="0" iyy="1e-06" iyz="0" izz="1e-06"/>
+        </inertial>
+        <visual name="rotor_1_visual">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <collision name="rotor_1_collision">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </collision>
+    </link>
+
+    <joint name="rotor_2_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="rotor_2"/>
+        <origin xyz="-0.085 -0.435 0.4" rpy="1.5707963 0 0"/>
+        <axis xyz="0 0 1"/>
+    </joint>
+
+    <link name="rotor_2">
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="0.01"/>
+            <inertia ixx="1e-06" ixy="0" ixz="0" iyy="1e-06" iyz="0" izz="1e-06"/>
+        </inertial>
+        <visual name="rotor_2_visual">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CCW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <collision name="rotor_2_collision">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CCW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </collision>
+    </link>
+
+    <joint name="rotor_3_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="rotor_3"/>
+        <origin xyz="0.264 -0.4 0.4" rpy="1.5707963 0 0"/>
+        <axis xyz="0 0 1"/>
+    </joint>
+
+    <link name="rotor_3">
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="0.01"/>
+            <inertia ixx="1e-06" ixy="0" ixz="0" iyy="1e-06" iyz="0" izz="1e-06"/>
+        </inertial>
+        <visual name="rotor_3_visual">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </visual>
+        <collision name="rotor_3_collision">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://imav_indoor_2026/description/imav_base/Propeller_CW.STL" scale=".002 .002 .002"/>
+            </geometry>
+        </collision>
+    </link>
+
+</robot>

@@ -1,0 +1,271 @@
+================================================================================
+  ALGORITHM WALKTHROUGH — Real-Time Obstacle Avoidance with Live Sensor Fusion
+  (fly_mission.py + sensor_interface.py + mapping.py + env_checker.py +
+   reactive_escape.py + rrt_planner.py)
+================================================================================
+
+This document explains, step by step, what the algorithm does from the moment
+the program starts until the drone holds its final position.  This reflects the
+CURRENT live-sensor architecture (see architecture_new.md for the design
+rationale and hardware porting notes).
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 1 — BUILDING THE LIVE ROLLING MAP
+────────────────────────────────────────────────────────────────────────────────
+
+1.  The program creates a MapEnvironment instance (env_checker.py) with an
+    EMPTY OctoMap.  Unlike the old pipeline, no pre-built world_map.bt is
+    loaded — the map is populated live from sensor data as the drone flies.
+
+2.  The OctoMap is a probabilistic 3-D occupancy grid (resolution 0.10 m).
+    Each voxel is either OCCUPIED (obstacle) or FREE.  The key difference from
+    a static map is that voxels have TIMESTAMPS: any voxel not re-observed
+    within decay_s (default 8 seconds) is automatically cleared.  This is
+    what lets the system handle moving obstacles (people, other vehicles)
+    without leaving permanent ghost voxels.
+
+3.  MapEnvironment exposes the SAME query interface as the old static version:
+      • is_point_occupied(point)     — checks a single voxel
+      • is_sphere_free(point, radius) — checks all voxels in a sphere
+      • is_line_free(p1, p2, radius)  — raycasts between two points
+    Plus one NEW method:
+      • nearest_obstacle(from_point, search_radius) — coarse grid scan for
+        the closest occupied voxel, used by the reactive escape layer.
+
+    The rrt_planner.py module uses only the first three methods, unchanged.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 2 — SENSOR BUS ASSEMBLY
+────────────────────────────────────────────────────────────────────────────────
+
+4.  A SensorBus (sensor_interface.py) is created with three backend drivers:
+
+    a) GazeboStereoDepthBackend — Acquires point clouds from the forward-
+       facing RGB-D / stereo camera at ~10 Hz.  The raw cloud arrives in the
+       camera optical frame (Z-forward); the backend applies a fixed extrinsic
+       transform (cam_R, cam_t) to rotate it into the drone body frame
+       (X-forward, Y-left, Z-up).
+
+    b) GazeboGroundLidarBackend — Reads the downward-facing lidar's single
+       range measurement at ~20 Hz, giving AGL (altitude above ground).
+
+    c) GazeboOpticalFlowBackend — Reads the forward-facing optical flow
+       sensor's body-frame velocity ([vx, vy]) at ~30 Hz.
+
+5.  All backends run in daemon threads, polling their fetch_fn at their
+    configured rate.  Each backend publishes into the SensorBus's shared
+    SensorState via thread-safe callbacks.
+
+6.  A GazeboSensorSource object holds the actual topic subscriptions (in
+    simulation) or ROS2 subscribers (on real hardware).  It exposes
+    fetch_cloud(), fetch_range(), fetch_flow() — these are the ONLY functions
+    that change when porting to real hardware.
+
+7.  A MapUpdateBridge (mapping.py) is created and wired to the SensorBus's
+    on_new_cloud callback.  For each incoming body-frame cloud:
+      i.   It fetches the current pose (position + yaw) from LivePose.
+      ii.  It applies the time-varying body→world rotation + translation
+           (mapping.body_cloud_to_world).
+      iii. It calls MapEnvironment.ingest_point_cloud(), which uses OctoMap's
+           insertPointCloud() — raycasting from the sensor origin to each
+           point, marking rays as free and endpoints as occupied.
+
+    Ground lidar range readings are also routed through the bridge: a single
+    occupied voxel is placed directly beneath the drone at the measured AGL
+    distance, so the floor is treated as an obstacle boundary without needing
+    full floor mapping.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 3 — DEFINING COARSE TASK-LEVEL GOALS
+────────────────────────────────────────────────────────────────────────────────
+
+8.  The obstacle course is described by COARSE_GOALS — a short list of high-
+    level task targets (e.g., "cross the corridor").  These are NOT the old
+    hand-tuned, per-obstacle waypoints with custom bounding boxes.  The planner
+    and reactive layer discover the actual route live from sensor data.
+
+9.  A single generous GLOBAL_BOUNDS box replaces the old per-segment bounds.
+    The rolling map + reactive layer are what keep the drone safe inside this
+    volume.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 4 — CONNECTING TO THE DRONE AND TAKING OFF
+────────────────────────────────────────────────────────────────────────────────
+
+10. A MAVSDK System object connects to PX4 SITL over UDP (port 14540).
+
+11. The algorithm waits for the EKF2 to converge (valid global position and
+    home position).
+
+12. A LivePose object is created, anchored to the START_POS origin.  A
+    background telemetry_loop task continuously updates LivePose from MAVSDK's
+    position_velocity_ned and attitude_euler streams.
+
+13. Takeoff altitude is set to TAKEOFF_ALT_M (2.0 m).  The drone is armed
+    and commanded to take off.  await_altitude() polls until the drone reaches
+    ≥85% of the target altitude, then a 2-second settle delay follows.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 5 — SWITCHING TO OFFBOARD MODE
+────────────────────────────────────────────────────────────────────────────────
+
+14. The drone's current NED position is read from telemetry.
+
+15. A PositionNedYaw setpoint is sent at the current position to "prime" the
+    offboard controller (PX4 requires at least one setpoint before accepting
+    offboard mode).
+
+16. Offboard mode is started.  If it fails, the drone lands safely.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 6 — BACKGROUND TASKS LAUNCH
+────────────────────────────────────────────────────────────────────────────────
+
+17. Three concurrent asyncio tasks run alongside the main control loop:
+
+    a) telemetry_loop — Continuously updates LivePose from MAVSDK telemetry.
+       Both the map bridge and the reactive layer read pose from here.
+
+    b) map_decay_loop — Calls env.decay_stale_voxels() every 1 second.
+       This clears voxels not re-observed within decay_s (8 s), preventing
+       permanent ghost obstacles from moved objects.
+
+    c) reactive_loop — Runs at REACTIVE_TICK_HZ (15 Hz).  For each tick:
+       i.   Queries env.nearest_obstacle() around the current position.
+       ii.  Feeds the result through ReactiveEscapeSupervisor.update().
+       iii. If the safety zone D(ρ, ρ̇) is penetrated, computes a vertical
+            or lateral escape point and stores it as an override.
+       iv.  If not triggered, the override is None (planner's waypoint stands).
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 7 — DELIBERATIVE LAYER: CONTINUOUS RRT* REPLANNING
+────────────────────────────────────────────────────────────────────────────────
+
+18. A ReplanningNavigator is created with the GLOBAL_BOUNDS and drone radius.
+
+19. For each coarse goal, the main loop runs at ~10 Hz:
+
+    a) ENSURE_PATH — The navigator checks whether a replan is needed:
+       - No current path exists,
+       - REPLAN_PERIOD_S (1.5 s) has elapsed since the last plan,
+       - The remaining path is invalidated (_path_still_valid returns False
+         because a newly-occupied voxel now clips the route).
+       If any condition is true, RRT* is re-run from the current position
+       to the current goal.  This is the SAME RRT* planner as before (same
+       step_size, search_radius, max_iter, goal/midline bias, B-spline
+       smoothing, path validation) — it just runs repeatedly instead of once.
+
+    b) NEXT_SETPOINT — The navigator advances its cursor along the current
+       path, skipping waypoints the drone has already reached (within
+       ARRIVAL_RADIUS_M = 0.6 m).
+
+    c) The current planner setpoint is stored in shared state for the
+       reactive loop to reference.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 8 — REACTIVE LAYER: FAST ESCAPE SUPERVISOR
+────────────────────────────────────────────────────────────────────────────────
+
+20. The ReactiveEscapeSupervisor (reactive_escape.py) implements the paper's
+    safety-zone function:
+
+      D(ρ, ρ̇) = ρ₀ + (k_ρ / 2)(1 + tanh(k_ρ̇ · ρ̇))
+
+    where ρ is the distance to the nearest obstacle and ρ̇ is the collision
+    velocity (rate of change of ρ, estimated from consecutive measurements).
+
+21. When ρ < D (obstacle has penetrated the safety zone):
+
+    a) VERTICAL ESCAPE (Section III-A): If the obstacle is below the drone
+       and there's altitude headroom (z_obs + D < z_max), the escape point
+       is directly upward to z_max.
+
+    b) LATERAL TANGENTIAL ESCAPE (Section III-B, Eq. 15/16): The reference
+       vector (drone → desired position) is rotated by ±90° to produce a
+       virtual escape point tangent to the obstacle.  The rotation direction
+       is chosen based on the obstacle's quadrant relative to the drone and
+       desired position.
+
+    NOTE: Obstacle orientation α is approximated as 0 (simple ±90° tangent)
+    since estimating α from a point cloud requires clustering + shape fitting
+    that isn't implemented in this version.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 9 — SETPOINT ARBITRATION AND COMMAND
+────────────────────────────────────────────────────────────────────────────────
+
+22. Each tick of the main control loop (~10 Hz):
+
+    a) The planner's next_setpoint is computed (Phase 7).
+    b) If the reactive layer has triggered an override this tick, the override
+       position replaces the planner's setpoint.
+    c) The command position (whichever won) is converted from custom ENU to
+       NED relative to the origin:
+         North =  ENU_X
+         East  = −ENU_Y
+         Down  = −ENU_Z
+    d) PositionNedYaw is sent to PX4's offboard position controller.  Yaw is
+       kept at 0° (simplified from the old look-ahead yaw computation).
+
+23. The main loop checks arrival: if the drone is within ARRIVAL_RADIUS_M of
+    the current coarse goal, that goal is marked complete and the navigator
+    advances to the next goal.
+
+24. An overall timeout (WP_TIMEOUT_S × 4 = 100 s) forces advancement to the
+    next goal if arrival isn't achieved.
+
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 10 — FINAL HOLD AND LANDING
+────────────────────────────────────────────────────────────────────────────────
+
+25. After all coarse goals are complete, the drone enters a hold loop:
+    it continuously sends the final position as its setpoint at 2 Hz.
+
+26. When the operator presses Ctrl+C, a KeyboardInterrupt or CancelledError
+    is caught.  The stop_event is set (stopping background tasks), the sensor
+    bus is stopped, and the drone is commanded to land via PX4's built-in
+    landing action.
+
+
+────────────────────────────────────────────────────────────────────────────────
+SUMMARY — KEY DESIGN DECISIONS
+────────────────────────────────────────────────────────────────────────────────
+
+•  Two-Layer Architecture:  A slow deliberative layer (RRT* replanning ~0.7 Hz)
+   handles global routing and dead-ends, while a fast reactive layer (~15 Hz)
+   handles imminent close-range threats.  Neither alone is sufficient: RRT* is
+   too slow for a person stepping into the corridor, and reactive escape has
+   no global awareness of dead-ends or alternate routes.
+
+•  Live Rolling OctoMap:  The map grows from real sensor data, not a pre-built
+   file.  Voxels decay over time, enabling operation in environments with
+   moving obstacles and without prior surveying.
+
+•  Hardware-Agnostic Sensor Bus:  All sensor acquisition is encapsulated in
+   Backend classes.  Swapping from simulation to real hardware means writing
+   new fetch_fn callables — the rest of the pipeline is unchanged.
+
+•  Same RRT* Planner:  The planner is byte-for-byte identical to the old
+   version.  It only talks to the map through is_line_free/is_sphere_free,
+   so it has no idea the map is now live.
+
+•  80/20 Guided RRT*:  20% goal bias + 30% midline bias for fast convergence
+   in corridors; 50% uniform for exploration.  The * rewiring ensures
+   near-optimal path cost.
+
+•  B-Spline Smoothing with Safety Net:  Smoothing produces flyable curves,
+   but every smoothed point is validated against the OctoMap.  If the spline
+   clips an obstacle, the raw path is used instead.
+
+•  Coordinate Convention Discipline:  All planning uses custom ENU.  A single
+   enu_to_ned() function converts to PX4's NED at the command boundary.

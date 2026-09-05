@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <sdf version="1.9">
-  <world name="obstacle_course">
+  <world name="imav2026_scaled">
 
     <spherical_coordinates>
       <surface_model>EARTH_WGS84</surface_model>

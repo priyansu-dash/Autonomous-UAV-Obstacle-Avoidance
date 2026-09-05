@@ -1,0 +1,36 @@
+name: drone_env
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  # Core Python & Runtime (Matched to Ubuntu 24.04 / ROS 2 Jazzy)
+  - python=3.12
+  - pip
+  - wheel
+  - setuptools
+  - packaging
+  
+  # Math & Data Science Stack
+  - numpy>=1.26.4
+  - scipy>=1.13.0
+  - matplotlib
+  - pandas
+  
+  # System & Build Utilities (Safe for Conda)
+  - pyyaml
+  - jinja2
+  - psutil
+  - requests
+  - future
+  - lxml
+  
+  # Pip-specific packages & Robotics scripts
+  - pip:
+      - distro==1.9.0
+      - pyoctomap>=1.2.1
+      - mavsdk>=2.0.0
+      - empy>=3.3.4
+      - lark>=1.1.9
+      - colcon-common-extensions
+      - vcstool
+      - rosdep

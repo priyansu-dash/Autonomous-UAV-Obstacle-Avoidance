@@ -1,0 +1,750 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <world name="imav2026_indoor_v9">
+
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>47.397742</latitude_deg>
+      <longitude_deg>8.545594</longitude_deg>
+      <elevation>488.0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+
+    <physics type="ode">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+    </physics>
+
+    <atmosphere type="adiabatic"/>
+    <physics name="1ms" type="dart">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+<plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"></plugin>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"></plugin>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"></plugin>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"></plugin>
+
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"></plugin>
+    <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure"></plugin>
+    <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"></plugin>
+    <plugin filename="gz-sim-navsat-system" name="gz::sim::systems::NavSat"></plugin>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.15 0.15 0.15 1</background>
+      <shadows>true</shadows>
+    </scene>
+
+    <gravity>0 0 -9.81</gravity>
+    <magnetic_field>6e-06 2.3e-05 -4.2e-05</magnetic_field>
+
+    <light name="hall_sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>0.1 0.1 -1</direction>
+    </light>
+
+    <model name="arena_floor">
+      <static>true</static><pose>0 0 0 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>7 14 0.02</size></box></geometry></collision>
+        <visual name="vis">
+          <geometry><box><size>7 14 0.02</size></box></geometry>
+          <material>
+            <ambient>0.80 0.06 0.06 1</ambient>
+            <diffuse>0.80 0.06 0.06 1</diffuse>
+            <pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="col_W1"><static>true</static><pose>-3.5 -5.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_W2"><static>true</static><pose>-3.5 -1.5 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_W3"><static>true</static><pose>-3.5 2.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_W4"><static>true</static><pose>-3.5 5.5 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="col_E1"><static>true</static><pose>3.5 -5.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_E2"><static>true</static><pose>3.5 -1.5 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_E3"><static>true</static><pose>3.5 2.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_E4"><static>true</static><pose>3.5 5.5 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="col_S1"><static>true</static><pose>-2.5 -7.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_S2"><static>true</static><pose>0.0 -7.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_S3"><static>true</static><pose>2.5 -7.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="col_N1"><static>true</static><pose>-2.5 7.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_N2"><static>true</static><pose>0.0 7.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+    <model name="col_N3"><static>true</static><pose>2.5 7.0 2.0 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.08 0.08 4.0</size></box></geometry></collision><visual name="v"><geometry><box><size>0.08 0.08 4.0</size></box></geometry><material><ambient>0.7 0.7 0.75 1</ambient><diffuse>0.7 0.7 0.75 1</diffuse><pbr><metal><roughness>0.4</roughness><metalness>0.5</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="strip_L">
+      <static>true</static><pose>-2.0 -1.75 0.011 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.6 10.5 0.001</size></box></geometry></collision>
+        <visual name="v">
+          <geometry>
+            <mesh>
+              <uri>model://materials/meshes/strip_narrow.obj</uri>
+              </mesh>
+          </geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://materials/textures/flower_wallpaper.jpg</albedo_map>
+                <roughness>0.8</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="strip_C">
+      <static>true</static><pose>0.0 -1.75 0.011 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>1.2 10.5 0.001</size></box></geometry></collision>
+        <visual name="v">
+          <geometry>
+            <mesh>
+              <uri>model://materials/meshes/strip_wide.obj</uri>
+              </mesh>
+          </geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://materials/textures/flower_wallpaper.jpg</albedo_map>
+                <roughness>0.8</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="strip_R">
+      <static>true</static><pose>2.0 -1.75 0.011 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.6 10.5 0.001</size></box></geometry></collision>
+        <visual name="v">
+          <geometry>
+            <mesh>
+              <uri>model://materials/meshes/strip_narrow.obj</uri>
+              </mesh>
+          </geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://materials/textures/flower_wallpaper.jpg</albedo_map>
+                <roughness>0.8</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="room_floor"><static>true</static><pose>-2.25 5.75 0.01 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>2.5 2.5 0.02</size></box></geometry></collision><visual name="v"><geometry><box><size>2.5 2.5 0.02</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_N"><static>true</static><pose>-2.25 7.00 1.25 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>2.5 0.04 2.5</size></box></geometry></collision><visual name="v"><geometry><box><size>2.5 0.04 2.5</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_W"><static>true</static><pose>-3.50 5.75 1.25 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.04 2.5 2.5</size></box></geometry></collision><visual name="v"><geometry><box><size>0.04 2.5 2.5</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_E"><static>true</static><pose>-1.00 5.75 1.25 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.04 2.5 2.5</size></box></geometry></collision><visual name="v"><geometry><box><size>0.04 2.5 2.5</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_ceil"><static>true</static><pose>-2.25 5.75 2.52 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>2.5 2.5 0.04</size></box></geometry></collision><visual name="v"><geometry><box><size>2.5 2.5 0.04</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="room_S_bot"><static>true</static><pose>-2.25 4.50 0.735 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>2.50 0.04 1.47</size></box></geometry></collision><visual name="v"><geometry><box><size>2.50 0.04 1.47</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+    <model name="room_S_top"><static>true</static><pose>-2.25 4.50 2.265 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>2.50 0.04 0.47</size></box></geometry></collision><visual name="v"><geometry><box><size>2.50 0.04 0.47</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+    <model name="room_S_seg_L"><static>true</static><pose>-3.215 4.50 1.75 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.57 0.04 0.56</size></box></geometry></collision><visual name="v"><geometry><box><size>0.57 0.04 0.56</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_S_seg_M"><static>true</static><pose>-2.00 4.50 1.75 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.54 0.04 0.56</size></box></geometry></collision><visual name="v"><geometry><box><size>0.54 0.04 0.56</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_S_seg_R"><static>true</static><pose>-1.135 4.50 1.75 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.27 0.04 0.56</size></box></geometry></collision><visual name="v"><geometry><box><size>0.27 0.04 0.56</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_S_seg_above_red"><static>true</static><pose>-1.50 4.50 1.98 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.04 0.10</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.04 0.10</size></box></geometry><material><ambient>0.60 0.50 0.38 1</ambient><diffuse>0.60 0.50 0.38 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+
+    <model name="room_blue_top"><static>true</static><pose>-2.60 4.50 2.015 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.03</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_blue_bot"><static>true</static><pose>-2.60 4.50 1.485 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.03</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_blue_L"><static>true</static><pose>-2.915 4.50 1.75 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.50</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.50</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_blue_R"><static>true</static><pose>-2.285 4.50 1.75 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.50</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.50</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="room_red_top"><static>true</static><pose>-1.50 4.50 1.915 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.03</size></box></geometry><material><ambient>1.0 0.0 0.0 1</ambient><diffuse>1.0 0.0 0.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_red_bot"><static>true</static><pose>-1.50 4.50 1.485 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.03</size></box></geometry><material><ambient>1.0 0.0 0.0 1</ambient><diffuse>1.0 0.0 0.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_red_L"><static>true</static><pose>-1.715 4.50 1.70 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.40</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.40</size></box></geometry><material><ambient>1.0 0.0 0.0 1</ambient><diffuse>1.0 0.0 0.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="room_red_R"><static>true</static><pose>-1.285 4.50 1.70 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.40</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.40</size></box></geometry><material><ambient>1.0 0.0 0.0 1</ambient><diffuse>1.0 0.0 0.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+
+    <model name="obs_wall_leg_L"><static>true</static><pose>-0.75 1.5 1.000 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_foot_L"><static>true</static><pose>-0.75 1.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.25 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.25 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_leg_R"><static>true</static><pose>0.75 1.5 1.000 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_foot_R"><static>true</static><pose>0.75 1.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.25 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.25 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="obs_wall_bd_L"><static>true</static><pose>-0.69 1.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.12 0.05 0.70</size></box></geometry></collision><visual name="v"><geometry><box><size>0.12 0.05 0.70</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_bd_M"><static>true</static><pose>0.10 1.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.14 0.05 0.70</size></box></geometry></collision><visual name="v"><geometry><box><size>0.14 0.05 0.70</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_bd_R"><static>true</static><pose>0.69 1.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.12 0.05 0.70</size></box></geometry></collision><visual name="v"><geometry><box><size>0.12 0.05 0.70</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_bd_B_blue"><static>true</static><pose>-0.30 1.5 1.235 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.07</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.07</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_bd_T_blue"><static>true</static><pose>-0.30 1.5 1.865 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.07</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.07</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_bd_B_red"><static>true</static><pose>0.40 1.5 1.26 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.12</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.12</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_bd_T_red"><static>true</static><pose>0.40 1.5 1.84 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.12</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.12</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="obs_wall_blue_top"><static>true</static><pose>-0.30 1.5 1.815 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.03</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_blue_bot"><static>true</static><pose>-0.30 1.5 1.285 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.03</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_blue_L"><static>true</static><pose>-0.615 1.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.50</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.50</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_blue_R"><static>true</static><pose>0.015 1.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.50</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.50</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="obs_wall_red_top"><static>true</static><pose>0.40 1.5 1.765 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.03</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_red_bot"><static>true</static><pose>0.40 1.5 1.335 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.03</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_red_L"><static>true</static><pose>0.185 1.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.40</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.40</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="obs_wall_red_R"><static>true</static><pose>0.615 1.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.40</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.40</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="exit_wall_leg_L"><static>true</static><pose>-0.75 -5.5 1.000 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_foot_L"><static>true</static><pose>-0.75 -5.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.25 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.25 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_leg_R"><static>true</static><pose>0.75 -5.5 1.000 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>2.00</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_foot_R"><static>true</static><pose>0.75 -5.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.25 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.25 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="exit_wall_bd_L"><static>true</static><pose>-0.69 -5.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.12 0.05 0.70</size></box></geometry></collision><visual name="v"><geometry><box><size>0.12 0.05 0.70</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_bd_M"><static>true</static><pose>0.10 -5.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.14 0.05 0.70</size></box></geometry></collision><visual name="v"><geometry><box><size>0.14 0.05 0.70</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_bd_R"><static>true</static><pose>0.69 -5.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.12 0.05 0.70</size></box></geometry></collision><visual name="v"><geometry><box><size>0.12 0.05 0.70</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_bd_B_blue"><static>true</static><pose>-0.30 -5.5 1.235 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.07</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.07</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_bd_T_blue"><static>true</static><pose>-0.30 -5.5 1.865 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.07</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.07</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_bd_B_red"><static>true</static><pose>0.40 -5.5 1.26 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.12</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.12</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_bd_T_red"><static>true</static><pose>0.40 -5.5 1.84 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.12</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.12</size></box></geometry><material><ambient>0.72 0.60 0.45 1</ambient><diffuse>0.72 0.60 0.45 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="exit_wall_blue_top"><static>true</static><pose>-0.30 -5.5 1.815 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.03</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_blue_bot"><static>true</static><pose>-0.30 -5.5 1.285 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.66 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.66 0.05 0.03</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_blue_L"><static>true</static><pose>-0.615 -5.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.50</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.50</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_blue_R"><static>true</static><pose>0.015 -5.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.50</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.50</size></box></geometry><material><ambient>0.0 0.3 1.0 1</ambient><diffuse>0.0 0.3 1.0 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="exit_wall_red_top"><static>true</static><pose>0.40 -5.5 1.765 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.03</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_red_bot"><static>true</static><pose>0.40 -5.5 1.335 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.46 0.05 0.03</size></box></geometry></collision><visual name="v"><geometry><box><size>0.46 0.05 0.03</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_red_L"><static>true</static><pose>0.185 -5.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.40</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.40</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="exit_wall_red_R"><static>true</static><pose>0.615 -5.5 1.55 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.03 0.05 0.40</size></box></geometry></collision><visual name="v"><geometry><box><size>0.03 0.05 0.40</size></box></geometry><material><ambient>1.0 0.05 0.05 1</ambient><diffuse>1.0 0.05 0.05 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="red_post_L"><static>true</static><pose>-0.75 -4.5 1.025 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>2.05</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>2.05</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="red_post_R"><static>true</static><pose>0.75 -4.5 1.025 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>2.05</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>2.05</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+    <model name="red_foot_L"><static>true</static><pose>-0.75 -4.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.20 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.20 0.12 0.05</size></box></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="red_foot_R"><static>true</static><pose>0.75 -4.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.20 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.20 0.12 0.05</size></box></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+    <model name="red_bar"><static>true</static><pose>0 -4.5 1.98 0 1.5708 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.02</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.02</radius><length>2.00</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+
+    <model name="blue_post_L1"><static>true</static><pose>-0.75 -3.5 0.60 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_post_R1"><static>true</static><pose>0.75 -3.5 0.60 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_foot_L1"><static>true</static><pose>-0.75 -3.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.20 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.20 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_foot_R1"><static>true</static><pose>0.75 -3.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.20 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.20 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_bar1"><static>true</static><pose>0 -3.5 0.40 0 1.5708 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.018</radius><length>1.50</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.018</radius><length>1.50</length></cylinder></geometry><material><ambient>0.1 0.2 0.8 1</ambient><diffuse>0.1 0.2 0.8 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="blue_post_L2"><static>true</static><pose>-0.75 -2.5 0.60 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_post_R2"><static>true</static><pose>0.75 -2.5 0.60 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.025</radius><length>1.20</length></cylinder></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_foot_L2"><static>true</static><pose>-0.75 -2.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.20 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.20 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_foot_R2"><static>true</static><pose>0.75 -2.5 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.20 0.12 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.20 0.12 0.05</size></box></geometry><material><ambient>0.50 0.35 0.22 1</ambient><diffuse>0.50 0.35 0.22 1</diffuse><pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="blue_bar2"><static>true</static><pose>0 -2.5 0.40 0 1.5708 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.018</radius><length>1.50</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.018</radius><length>1.50</length></cylinder></geometry><material><ambient>0.1 0.2 0.8 1</ambient><diffuse>0.1 0.2 0.8 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+
+    <model name="tube_A_post"><static>true</static><pose>0 0.0 1.00 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.0225</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.0225</radius><length>2.00</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="tube_A_foot"><static>true</static><pose>0 0.0 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.15 0.15 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.15 0.15 0.05</size></box></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="tube_B_post_L"><static>true</static><pose>-0.50 -1.0 1.00 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.0225</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.0225</radius><length>2.00</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="tube_B_post_R"><static>true</static><pose>0.50 -1.0 1.00 0 0 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.0225</radius><length>2.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.0225</radius><length>2.00</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="tube_B_horiz_lo"><static>true</static><pose>0 -1.0 0.461 0 1.5708 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.0225</radius><length>1.00</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.0225</radius><length>1.00</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+    <model name="tube_B_diag"><static>true</static><pose>0.0 -1.0 1.422 0 -0.7854 0</pose><link name="link"><collision name="col"><geometry><cylinder><radius>0.0225</radius><length>1.414</length></cylinder></geometry></collision><visual name="v"><geometry><cylinder><radius>0.0225</radius><length>1.414</length></cylinder></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+    <model name="tube_B_foot_L"><static>true</static><pose>-0.50 -1.0 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.15 0.15 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.15 0.15 0.05</size></box></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="tube_B_foot_R"><static>true</static><pose>0.50 -1.0 0.025 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.15 0.15 0.05</size></box></geometry></collision><visual name="v"><geometry><box><size>0.15 0.15 0.05</size></box></geometry><material><ambient>0.9 0.1 0.1 1</ambient><diffuse>0.9 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    
+    <model name="box_blue_floor"><static>true</static><pose>0.402 3.40 0.010 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.396 0.278 0.010</size></box></geometry></collision><visual name="v"><geometry><box><size>0.396 0.278 0.010</size></box></geometry><material><ambient>0.1 0.2 0.8 1</ambient><diffuse>0.1 0.2 0.8 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_blue_wallN"><static>true</static><pose>0.402 3.539 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.396 0.010 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.396 0.010 0.132</size></box></geometry><material><ambient>0.1 0.2 0.8 1</ambient><diffuse>0.1 0.2 0.8 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_blue_wallS"><static>true</static><pose>0.402 3.261 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.396 0.010 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.396 0.010 0.132</size></box></geometry><material><ambient>0.1 0.2 0.8 1</ambient><diffuse>0.1 0.2 0.8 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_blue_wallE"><static>true</static><pose>0.600 3.40 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.010 0.278 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.010 0.278 0.132</size></box></geometry><material><ambient>0.1 0.2 0.8 1</ambient><diffuse>0.1 0.2 0.8 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_blue_wallW"><static>true</static><pose>0.204 3.40 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.010 0.278 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.010 0.278 0.132</size></box></geometry><material><ambient>0.1 0.2 0.8 1</ambient><diffuse>0.1 0.2 0.8 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+    <model name="box_red_floor"><static>true</static><pose>-0.198 2.90 0.01 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.396 0.278 0.010</size></box></geometry></collision><visual name="v"><geometry><box><size>0.396 0.278 0.010</size></box></geometry><material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_red_wallN"><static>true</static><pose>-0.198 3.039 0.066 0 0 0</pose>
+      <link name="link">
+        <collision name="v_col"><geometry><box><size>0.396 0.010 0.132</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.396 0.010 0.132</size></box></geometry><material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+        <collision name="border_col"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.010 0.005</size></box></geometry></collision>
+        <visual name="border"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.010 0.005</size></box></geometry><material><ambient>0.9 0.9 0.1 1</ambient><diffuse>0.9 0.9 0.1 1</diffuse><emissive>0.3 0.3 0.0 1</emissive><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+      </link>
+    </model>
+    <model name="box_red_wallS"><static>true</static><pose>-0.198 2.761 0.066 0 0 0</pose>
+      <link name="link">
+        <collision name="v_col"><geometry><box><size>0.396 0.010 0.132</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.396 0.010 0.132</size></box></geometry><material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+        <collision name="border_col"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.010 0.005</size></box></geometry></collision>
+        <visual name="border"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.396 0.010 0.005</size></box></geometry><material><ambient>0.9 0.9 0.1 1</ambient><diffuse>0.9 0.9 0.1 1</diffuse><emissive>0.3 0.3 0.0 1</emissive><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+      </link>
+    </model>
+    <model name="box_red_wallE"><static>true</static><pose>0.000 2.90 0.066 0 0 0</pose>
+      <link name="link">
+        <collision name="v_col"><geometry><box><size>0.010 0.278 0.132</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.010 0.278 0.132</size></box></geometry><material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+        <collision name="border_col"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.010 0.278 0.005</size></box></geometry></collision>
+        <visual name="border"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.010 0.278 0.005</size></box></geometry><material><ambient>0.9 0.9 0.1 1</ambient><diffuse>0.9 0.9 0.1 1</diffuse><emissive>0.3 0.3 0.0 1</emissive><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+      </link>
+    </model>
+    <model name="box_red_wallW"><static>true</static><pose>-0.396 2.90 0.066 0 0 0</pose>
+      <link name="link">
+        <collision name="v_col"><geometry><box><size>0.010 0.278 0.132</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.010 0.278 0.132</size></box></geometry><material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+        <collision name="border_col"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.010 0.278 0.005</size></box></geometry></collision>
+        <visual name="border"><pose>0 0 0.066 0 0 0</pose><geometry><box><size>0.010 0.278 0.005</size></box></geometry><material><ambient>0.9 0.9 0.1 1</ambient><diffuse>0.9 0.9 0.1 1</diffuse><emissive>0.3 0.3 0.0 1</emissive><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual>
+      </link>
+    </model>
+
+    <model name="box_purple_floor"><static>true</static><pose>0.798 2.40 0.01 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.396 0.278 0.010</size></box></geometry></collision><visual name="v"><geometry><box><size>0.396 0.278 0.010</size></box></geometry><material><ambient>0.6 0.1 0.6 1</ambient><diffuse>0.6 0.1 0.6 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_purple_wallN"><static>true</static><pose>0.798 2.539 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.396 0.010 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.396 0.010 0.132</size></box></geometry><material><ambient>0.6 0.1 0.6 1</ambient><diffuse>0.6 0.1 0.6 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_purple_wallS"><static>true</static><pose>0.798 2.261 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.396 0.010 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.396 0.010 0.132</size></box></geometry><material><ambient>0.6 0.1 0.6 1</ambient><diffuse>0.6 0.1 0.6 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_purple_wallE"><static>true</static><pose>0.996 2.40 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.010 0.278 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.010 0.278 0.132</size></box></geometry><material><ambient>0.6 0.1 0.6 1</ambient><diffuse>0.6 0.1 0.6 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+    <model name="box_purple_wallW"><static>true</static><pose>0.600 2.40 0.066 0 0 0</pose><link name="link"><collision name="col"><geometry><box><size>0.010 0.278 0.132</size></box></geometry></collision><visual name="v"><geometry><box><size>0.010 0.278 0.132</size></box></geometry><material><ambient>0.6 0.1 0.6 1</ambient><diffuse>0.6 0.1 0.6 1</diffuse><pbr><metal><roughness>0.5</roughness><metalness>0.0</metalness></metal></pbr></material></visual></link></model>
+
+
+    <model name="turbine_assembly">
+      <static>true</static>
+      <pose>2.05 6.00 0 0 0 0</pose> 
+
+      <link name="link">
+        
+        <visual name="backboard">
+          <pose>0 0 1.25 0 0 0</pose>
+          <geometry><box><size>0.90 0.02 2.50</size></box></geometry>
+          <material><ambient>0.0 0.2 0.85 1</ambient><diffuse>0.0 0.2 0.85 1</diffuse></material>
+        </visual>
+        <collision name="backboard_col">
+          <pose>0 0 1.25 0 0 0</pose>
+          <geometry><box><size>0.90 0.02 2.50</size></box></geometry>
+        </collision>
+
+        <collision name="support_base_L_col">
+          <pose>-0.4 0.4915 0.01 0 0 0</pose>
+          <geometry><box><size>0.04 0.983 0.02</size></box></geometry>
+        </collision>
+        <visual name="support_base_L">
+          <pose>-0.4 0.4915 0.01 0 0 0</pose>
+          <geometry><box><size>0.04 0.983 0.02</size></box></geometry>
+          <material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse></material>
+        </visual>
+
+        <collision name="support_base_R_col">
+          <pose>0.4 0.4915 0.01 0 0 0</pose>
+          <geometry><box><size>0.04 0.983 0.02</size></box></geometry>
+        </collision>
+        <visual name="support_base_R">
+          <pose>0.4 0.4915 0.01 0 0 0</pose>
+          <geometry><box><size>0.04 0.983 0.02</size></box></geometry>
+          <material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse></material>
+        </visual>
+
+        <collision name="support_diag_L_col">
+          <pose>-0.4 0.445 0.415 0.8254 0 0</pose>
+          <geometry><box><size>0.04 0.04 1.2</size></box></geometry>
+        </collision>
+        <visual name="support_diag_L">
+          <pose>-0.4 0.445 0.415 0.8254 0 0</pose>
+          <geometry><box><size>0.04 0.04 1.2</size></box></geometry>
+          <material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse></material>
+        </visual>
+
+        <collision name="support_diag_R_col">
+          <pose>0.4 0.445 0.415 0.8254 0 0</pose>
+          <geometry><box><size>0.04 0.04 1.2</size></box></geometry>
+        </collision>
+        <visual name="support_diag_R">
+          <pose>0.4 0.445 0.415 0.8254 0 0</pose>
+          <geometry><box><size>0.04 0.04 1.2</size></box></geometry>
+          <material><ambient>0.8 0.1 0.1 1</ambient><diffuse>0.8 0.1 0.1 1</diffuse></material>
+        </visual>
+
+        <collision name="hub_col">
+          <pose>0 -0.0895 1.45 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.055</radius><length>0.159</length></cylinder></geometry>
+        </collision>
+        <visual name="hub">
+          <pose>0 -0.0895 1.45 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.055</radius><length>0.159</length></cylinder></geometry>
+          <material><ambient>0.5 0.5 0.5 1</ambient><diffuse>0.5 0.5 0.5 1</diffuse></material>
+        </visual>
+
+        <visual name="blade">
+          <pose>0 -0.179 1.45 0 0.7854 0</pose>
+          <geometry><box><size>0.08 0.02 1.7</size></box></geometry>
+          <material><ambient>0.97 0.97 0.97 1</ambient><diffuse>0.97 0.97 0.97 1</diffuse></material>
+        </visual>
+        <collision name="blade_col">
+          <pose>0 -0.179 1.45 0 -0.7854 0</pose>
+          <geometry><box><size>0.08 0.02 0.90</size></box></geometry>
+        </collision>
+
+        <collision name="copper_disc_1_col">
+          <pose>0.247 -0.192 1.697 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+        </collision>
+        <visual name="copper_disc_1">
+          <pose>0.247 -0.192 1.697 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+          <material><ambient>0.85 0.55 0.20 1</ambient><diffuse>0.85 0.55 0.20 1</diffuse></material>
+        </visual>
+
+        <collision name="copper_disc_2_col">
+          <pose>0.5657 -0.192 2.0157 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+        </collision>
+        <visual name="copper_disc_2">
+          <pose>0.5657 -0.192 2.0157 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+          <material><ambient>0.85 0.55 0.20 1</ambient><diffuse>0.85 0.55 0.20 1</diffuse></material>
+        </visual>
+
+        <collision name="copper_disc_3_col">
+          <pose>-0.247 -0.192 1.203 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+        </collision>
+        <visual name="copper_disc_3">
+          <pose>-0.247 -0.192 1.203 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+          <material><ambient>0.85 0.55 0.20 1</ambient><diffuse>0.85 0.55 0.20 1</diffuse></material>
+        </visual>
+
+        <collision name="copper_disc_4_col">
+          <pose>-0.5657 -0.192 0.8843 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+        </collision>
+        <visual name="copper_disc_4">
+          <pose>-0.5657 -0.192 0.8843 1.5708 -0.7854 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+          <material><ambient>0.85 0.55 0.20 1</ambient><diffuse>0.85 0.55 0.20 1</diffuse></material>
+        </visual>
+
+      </link>
+    </model>
+
+
+    <model name="ring_board_assembly">
+      <static>true</static>
+      <pose>0.50 6.00 0.0 0 0 0</pose> 
+
+      <link name="link">
+        
+        <collision name="col">
+          <pose>0 0.01 0.60 0 0 0</pose>
+          <geometry><box><size>0.60 0.02 1.20</size></box></geometry>
+        </collision>
+        <visual name="board_wood">
+          <pose>0 0.01 0.60 0 0 0</pose>
+          <geometry><box><size>0.60 0.02 1.20</size></box></geometry>
+          <material>
+            <ambient>0.65 0.55 0.42 1</ambient><diffuse>0.65 0.55 0.42 1</diffuse>
+            <pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr>
+          </material>
+        </visual>
+
+        <collision name="rear_base_col">
+          <pose>0 0.2815 0.01 0 0 0</pose>
+          <geometry><box><size>0.60 0.523 0.02</size></box></geometry>
+        </collision>
+        <visual name="rear_base">
+          <pose>0 0.2815 0.01 0 0 0</pose>
+          <geometry><box><size>0.60 0.523 0.02</size></box></geometry>
+          <material><ambient>0.65 0.55 0.42 1</ambient><diffuse>0.65 0.55 0.42 1</diffuse></material>
+        </visual>
+
+        <collision name="strut_L_col">
+          <pose>-0.25 0.2815 0.2815 0.7854 0 0</pose>
+          <geometry><box><size>0.02 0.02 0.78</size></box></geometry>
+        </collision>
+        <visual name="strut_L">
+          <pose>-0.25 0.2815 0.2815 0.7854 0 0</pose>
+          <geometry><box><size>0.02 0.02 0.78</size></box></geometry>
+          <material><ambient>0.65 0.55 0.42 1</ambient><diffuse>0.65 0.55 0.42 1</diffuse></material>
+        </visual>
+
+        <collision name="strut_R_col">
+          <pose>0.25 0.2815 0.2815 0.7854 0 0</pose>
+          <geometry><box><size>0.02 0.02 0.78</size></box></geometry>
+        </collision>
+        <visual name="strut_R">
+          <pose>0.25 0.2815 0.2815 0.7854 0 0</pose>
+          <geometry><box><size>0.02 0.02 0.78</size></box></geometry>
+          <material><ambient>0.65 0.55 0.42 1</ambient><diffuse>0.65 0.55 0.42 1</diffuse></material>
+        </visual>
+
+        <collision name="pedestal_base_col">
+          <pose>0 -0.25 0.01 0 0 0</pose>
+          <geometry><box><size>0.15 0.10 0.02</size></box></geometry>
+        </collision>
+        <visual name="pedestal_base">
+          <pose>0 -0.25 0.01 0 0 0</pose>
+          <geometry><box><size>0.15 0.10 0.02</size></box></geometry>
+          <material><ambient>0.55 0.45 0.33 1</ambient><diffuse>0.55 0.45 0.33 1</diffuse></material>
+        </visual>
+
+        <collision name="front_post_col">
+          <pose>0 -0.25 0.235 0 0 0</pose> 
+          <geometry><box><size>0.06 0.04 0.40</size></box></geometry>
+        </collision>
+        <visual name="front_post">
+          <pose>0 -0.25 0.235 0 0 0</pose> 
+          <geometry><box><size>0.06 0.04 0.40</size></box></geometry>
+          <material><ambient>0.55 0.45 0.33 1</ambient><diffuse>0.55 0.45 0.33 1</diffuse></material>
+        </visual>
+
+        <collision name="ring_pin_col">
+          <pose>0 -0.25 0.447 0 0 0</pose>
+          <geometry><cylinder><radius>0.005</radius><length>0.025</length></cylinder></geometry>
+        </collision>
+        <visual name="ring_pin">
+          <pose>0 -0.25 0.447 0 0 0</pose>
+          <geometry><cylinder><radius>0.005</radius><length>0.025</length></cylinder></geometry>
+          <material><ambient>0.8 0.8 0.8 1</ambient><diffuse>0.8 0.8 0.8 1</diffuse></material>
+        </visual>
+
+        <collision name="copper_ring_col">
+          <pose>0 -0.25 0.50 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+        </collision>
+        <visual name="copper_ring">
+          <pose>0 -0.25 0.50 1.5708 0 0</pose>
+          <geometry><cylinder><radius>0.04</radius><length>0.006</length></cylinder></geometry>
+          <material><ambient>0.85 0.55 0.20 1</ambient><diffuse>0.85 0.55 0.20 1</diffuse></material>
+        </visual>
+
+        <collision name="aruco_id4_col">
+          <pose>0 -0.002 0.50 0 0 0</pose>
+          <geometry><box><size>0.10 0.001 0.10</size></box></geometry>
+        </collision>
+        <visual name="aruco_id4">
+          <pose>0 -0.002 0.50 0 0 0</pose>
+          <geometry><box><size>0.10 0.001 0.10</size></box></geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr><metal><albedo_map>model://materials/textures/aruco_marker_4.jpg</albedo_map><roughness>0.5</roughness></metal></pbr>
+          </material>
+        </visual>
+
+        <collision name="aruco_id5_col">
+          <pose>0 -0.002 0.70 0 0 0</pose>
+          <geometry><box><size>0.10 0.001 0.10</size></box></geometry>
+        </collision>
+        <visual name="aruco_id5">
+          <pose>0 -0.002 0.70 0 0 0</pose>
+          <geometry><box><size>0.10 0.001 0.10</size></box></geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr><metal><albedo_map>model://materials/textures/aruco_marker_5.jpg</albedo_map><roughness>0.5</roughness></metal></pbr>
+          </material>
+        </visual>
+
+        <collision name="aruco_id6_col">
+          <pose>0 -0.002 0.90 0 0 0</pose>
+          <geometry><box><size>0.10 0.001 0.10</size></box></geometry>
+        </collision>
+        <visual name="aruco_id6">
+          <pose>0 -0.002 0.90 0 0 0</pose>
+          <geometry><box><size>0.10 0.001 0.10</size></box></geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr><metal><albedo_map>model://materials/textures/aruco_marker_6.jpg</albedo_map><roughness>0.5</roughness></metal></pbr>
+          </material>
+        </visual>
+
+      </link>
+    </model>
+
+    <model name="takeoff_platform">
+      <static>true</static>
+      <pose>-2.0 -6.5 0.025 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.5 0.5 0.05</size></box></geometry></collision>
+        <visual name="v_base">
+          <geometry><box><size>0.5 0.5 0.05</size></box></geometry>
+          <material><ambient>0.20 0.20 0.20 1</ambient><diffuse>0.20 0.20 0.20 1</diffuse></material>
+        </visual>
+        
+        <collision name="aruco_id0_col">
+          <pose>0 0 0.026 0 0 1.5708</pose> <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+        </collision>
+        <visual name="aruco_id0">
+          <pose>0 0 0.026 0 0 1.5708</pose> <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://materials/textures/aruco_marker_0.jpg</albedo_map>
+                <roughness>0.5</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="platform_1">
+      <static>true</static>
+      <pose>-2.0 3.25 0.025 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.5 0.5 0.05</size></box></geometry></collision>
+        <visual name="v_base">
+          <geometry><box><size>0.5 0.5 0.05</size></box></geometry>
+          <material><ambient>0.20 0.20 0.20 1</ambient><diffuse>0.20 0.20 0.20 1</diffuse></material>
+        </visual>
+        
+        <collision name="aruco_id0_col">
+          <pose>0 0 0.026 0 0 1.5708</pose> <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+        </collision>
+        <visual name="aruco_id0">
+          <pose>0 0 0.026 0 0 1.5708</pose> <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://materials/textures/aruco_marker_2.jpg</albedo_map>
+                <roughness>0.5</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="platform_2">
+      <static>true</static>
+      <pose> 2.0 3.25 0.025 0 0 3.1416</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.5 0.5 0.05</size></box></geometry></collision>
+        <visual name="v_base">
+          <geometry><box><size>0.5 0.5 0.05</size></box></geometry>
+          <material><ambient>0.20 0.20 0.20 1</ambient><diffuse>0.20 0.20 0.20 1</diffuse></material>
+        </visual>
+        
+        <collision name="aruco_id0_col">
+          <pose>0 0 0.026 0 0 1.5708</pose> <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+        </collision>
+        <visual name="aruco_id0">
+          <pose>0 0 0.026 0 0 1.5708</pose> <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://materials/textures/aruco_marker_3.jpg</albedo_map>
+                <roughness>0.5</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="landing_platform">
+      <static>false</static>
+      
+      <link name="carriage">
+        <pose>2.5 -6.5 0.1 0 0 0</pose>
+        <inertial>
+          <mass>4.0</mass>
+          <inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz></inertia>
+        </inertial>
+      </link>
+
+      <joint name="stroke_joint" type="prismatic">
+        <parent>world</parent>
+        <child>carriage</child>
+        <axis>
+          <xyz>0 1 0</xyz>
+          <limit>
+            <lower>-0.1</lower>
+            <upper>1.1</upper>
+          </limit>
+          <dynamics>
+            <spring_reference>0.5</spring_reference>
+            <spring_stiffness>12.5</spring_stiffness>
+            <damping>0.0</damping>
+            <friction>0.0</friction>
+          </dynamics>
+        </axis>
+      </joint>
+
+      <link name="base_link">
+        <pose>2.5 -6.5 0.1 0.2618 0 0</pose>
+        <inertial>
+          <mass>1.0</mass>
+          <inertia><ixx>0.1</ixx><iyy>0.1</iyy><izz>0.1</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+        </inertial>
+        
+        <collision name="col">
+          <geometry><box><size>0.5 0.5 0.05</size></box></geometry>
+        </collision>
+        
+        <visual name="vis_base">
+          <geometry><box><size>0.5 0.5 0.05</size></box></geometry>
+          <material><ambient>0.12 0.60 0.12 1</ambient><diffuse>0.12 0.60 0.12 1</diffuse></material>
+        </visual>
+        
+        <collision name="aruco_id1_col">
+          <pose>0 0 0.026 0 0 -1.5708</pose>
+          <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+        </collision>
+        <visual name="aruco_id1">
+          <pose>0 0 0.026 0 0 -1.5708</pose>
+          <geometry><box><size>0.4 0.4 0.001</size></box></geometry>
+          <material>
+            <diffuse>1.0 1.0 1.0 1.0</diffuse>
+            <pbr>
+              <metal>
+                <albedo_map>model://materials/textures/aruco_marker_1.jpg</albedo_map>
+                <roughness>0.5</roughness>
+                <metalness>0.0</metalness>
+              </metal>
+            </pbr>
+          </material>
+        </visual>
+      </link>
+
+      <joint name="pitch_joint" type="revolute">
+        <parent>carriage</parent>
+        <child>base_link</child>
+        <axis>
+          <xyz>1 0 0</xyz> <limit>
+            <lower>-0.5232</lower>
+            <upper>0</upper>
+          </limit>
+          <dynamics>
+            <spring_reference>-0.2618</spring_reference>
+            <spring_stiffness>0.125</spring_stiffness>
+            <damping>0.0</damping>
+            <friction>0.0</friction>
+          </dynamics>
+        </axis>
+      </joint>
+    </model>
+
+    <include>
+      <name>baby_doll_1</name>
+      <pose>-1.8 6.2 0.02 0 0 -0.5</pose>
+      <uri>model://models/MODERN_DOLL_FAMILY</uri> </include>
+
+    <include>
+      <name>baby_doll_2</name>
+      <pose>-2.6 5.2 0.02 0 0 1.2</pose>
+      <uri>model://models/MODERN_DOLL_FAMILY</uri> </include>
+
+    <include>
+      <name>baby_doll_3</name>
+      <pose>-3.3 5.0 0.02 0 0 1.2</pose>
+      <uri>model://models/MODERN_DOLL_FAMILY</uri> </include>
+
+  </world>
+</sdf>

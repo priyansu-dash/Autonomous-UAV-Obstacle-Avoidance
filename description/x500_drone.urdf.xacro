@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="x500_drone">
+
+    <xacro:include filename="x500_core.xacro" />
+    <xacro:include filename="x500_gz_plugins.xacro" />
+    <xacro:include filename="gz_px4_flight_sensors.xacro" />
+    <xacro:include filename="optical_flow.xacro" />
+    <!-- <xacro:include filename="x500_gz_rotor_color.xacro" /> -->
+    <xacro:include filename="oakd_lite.xacro" />
+    <xacro:include filename="tof_lidar.xacro" />
+
+</robot>

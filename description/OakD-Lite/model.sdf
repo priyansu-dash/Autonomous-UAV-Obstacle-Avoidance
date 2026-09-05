@@ -1,38 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sdf version='1.9'>
-  <model name='x500_depth'>
-    <!-- ── Drone airframe (unchanged) ────────────────────────────────── -->
-    <include merge='true'>
-      <uri>x500</uri>
-    </include>
-
-    <!-- ── OakD-Lite camera — INLINED to prevent body-camera fracture ─ -->
-    <!--
-         Original model used <include merge='true'> for OakD-Lite, which
-         created a 0.061 kg separate physics body with its own collision
-         box and gravity.  The fixed joint constraint would break under
-         obstacle collisions or rapid maneuvers.
-
-         Fix: define camera_link inline with near-zero mass and NO
-         collision geometry so the physics solver cannot fracture it.
-    -->
+  <model name='OakD-Lite'>
+    <pose>0 0 0 0 0 0</pose>
+    <self_collide>false</self_collide>
+    <static>false</static>
     <link name="camera_link">
-      <pose relative_to="base_link">.12 .03 .242 0 0 0</pose>
-
       <inertial>
-        <pose>0 0 0 0 0 0</pose>
-        <mass>0.001</mass>
+        <pose>0.00358 -0.03 .014 0 0 0</pose>
+        <mass>0.061</mass>
         <inertia>
-          <ixx>1e-7</ixx>
+          <ixx>0.0000460804</ixx>
           <ixy>0</ixy>
           <ixz>0</ixz>
-          <iyy>1e-7</iyy>
+          <iyy>0.0000055421</iyy>
           <iyz>0</iyz>
-          <izz>1e-7</izz>
+          <izz>0.0000436519</izz>
         </inertia>
       </inertial>
-
-      <!-- Camera mesh visual (kept for appearance) -->
       <visual name="OakD-Lite/visual">
         <pose>0 0 0 0 0 0</pose>
         <geometry>
@@ -42,12 +26,14 @@
           </mesh>
         </geometry>
       </visual>
-
-      <!-- NO collision geometry — this is the key fix.
-           The original collision box would interact with obstacle poles
-           and generate forces that ripped the fixed joint apart. -->
-
-      <!-- RGB camera sensor (IMX214) -->
+      <collision name="OakD-Lite/collision">
+        <pose>0.00358 -0.03 .014 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>0.0175 0.091 0.028</size>
+          </box>
+        </geometry>
+      </collision>
       <sensor name="IMX214" type="camera">
         <gz_frame_id>camera_link</gz_frame_id>
         <pose>0.01233 -0.03 .01878 0 0 0</pose>
@@ -66,8 +52,6 @@
         <update_rate>30</update_rate>
         <visualize>true</visualize>
       </sensor>
-
-      <!-- Depth camera sensor (StereoOV7251) -->
       <sensor name="StereoOV7251" type="depth_camera">
         <gz_frame_id>camera_link</gz_frame_id>
         <pose>0.01233 -0.03 .01878 0 0 0</pose>
@@ -88,16 +72,12 @@
         <visualize>true</visualize>
         <topic>depth_camera</topic>
       </sensor>
-
-      <!-- Gravity disabled — this link is essentially massless and
-           should only follow base_link via the fixed joint. -->
-      <gravity>false</gravity>
+      <gravity>true</gravity>
+      <velocity_decay />
     </link>
-
-    <!-- Fixed joint — simplified, no redundant pose specification -->
-    <joint name="CameraJoint" type="fixed">
-      <parent>base_link</parent>
-      <child>camera_link</child>
-    </joint>
+    <!-- <plugin filename="ignition-gazebo-sensors-system"
+    name="ignition::gazebo::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin> -->
   </model>
 </sdf>

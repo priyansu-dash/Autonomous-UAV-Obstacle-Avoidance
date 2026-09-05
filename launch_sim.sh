@@ -1,45 +1,52 @@
 #!/bin/bash
 # ═════════════════════════════════════════════════════════════════════════════
-# Autonomous UAV Obstacle Avoidance PX4 SITL Launch Script
+# Autonomous UAV Obstacle Avoidance — PX4 SITL Launch Script
 # ═════════════════════════════════════════════════════════════════════════════
 #
-# Convention: -Y=right, +Z=up, +X=forward 
+# This script is a clean wrapper around the ROS 2 launch file.
+# It ensures the environment is clean (conda deactivated, old processes killed)
+# before handing over to spawn_x500.launch.py.
 #
 # COORDINATE ALIGNMENT:
-#   START_POS in fly_mission.py MUST match X/Y here.
-#   Current: X=3.0  Y=-16.3  Z(spawn)=1.0
+#   The launch file spawns the drone at: X = -4.4, Y = -14.3, Z = 0.5 (ENU)
+#   Make sure your fly_mission.py uses these as the start coordinates!
 # ═════════════════════════════════════════════════════════════════════════════
 
 set -euo pipefail
 
 WORKSPACE_DIR="$(pwd)"
-PX4_DIR="$HOME/PX4-Autopilot"
+
+# ── Ensure PX4 build runs OUTSIDE Conda ──────────────
+if [ -n "${CONDA_DEFAULT_ENV:-}" ] && [ "$CONDA_DEFAULT_ENV" != "base" ]; then
+    echo "[LAUNCH] WARNING: Conda env '$CONDA_DEFAULT_ENV' is active."
+    echo "         Deactivating Conda to avoid library conflicts …"
+    conda deactivate 2>/dev/null || true
+fi
+
+# ── Source ROS 2 Jazzy ────────
+if [ -f /opt/ros/jazzy/setup.bash ]; then
+    set +u
+    source /opt/ros/jazzy/setup.bash
+    set -u
+    echo "[LAUNCH] ROS 2 Jazzy sourced."
+else
+    echo "[LAUNCH] ERROR: /opt/ros/jazzy/setup.bash not found!"
+    exit 1
+fi
 
 echo "[LAUNCH] Cleaning up stale processes …"
-killall -9 px4 ruby gz gzserver gzclient mavsdk_server 2>/dev/null || true
+killall -9 px4 ruby gz gzserver gzclient mavsdk_server MicroXRCEAgent 2>/dev/null || true
 sleep 1
 rm -rf /tmp/px4* 2>/dev/null || true
 
-export GZ_SIM_RESOURCE_PATH="${WORKSPACE_DIR}:${PX4_DIR}/Tools/simulation/gz/models:${GZ_SIM_RESOURCE_PATH:-}"
-
-echo "[LAUNCH] GZ_SIM_RESOURCE_PATH set to:"
-echo "         ${GZ_SIM_RESOURCE_PATH}" | tr ':' '\n' | sed 's/^/           /'
-
-ln -sf "${WORKSPACE_DIR}/obstacle_course.sdf" "${PX4_DIR}/Tools/simulation/gz/worlds/obstacle_course.sdf"
-echo "[LAUNCH] World SDF symlinked."
-
-export PX4_GZ_WORLD="obstacle_course"
-
-# 1.4m right of Window 1, strip centre, approach position
-export PX4_GZ_MODEL_POSE="3.0,-16.3,1.0,0,0,0"
-
 echo ""
-echo "[LAUNCH] ═══════════════════════════════════════"
-echo "[LAUNCH]  World : obstacle_course"
-echo "[LAUNCH]  Model : gz_x500_depth"
-echo "[LAUNCH]  Spawn : X=3.0  Y=-16.3  Z=1.0"
-echo "[LAUNCH] ═══════════════════════════════════════"
+echo "[LAUNCH] ══════════════════════════════════════════════════════"
+echo "[LAUNCH]  World : imav2026_scaled.sdf"
+echo "[LAUNCH]  Model : description/x500_drone.urdf.xacro"
+echo "[LAUNCH]  Spawn : X=-4.4  Y=-14.3  Z=0.5 (ENU)"
+echo "[LAUNCH]  Bridge: MicroXRCE-DDS (ROS 2 Native) + MAVLink"
+echo "[LAUNCH] ══════════════════════════════════════════════════════"
 echo ""
 
-cd "${PX4_DIR}"
-make px4_sitl gz_x500_depth
+echo "[LAUNCH] Executing ros2 launch spawn_x500.launch.py ..."
+ros2 launch "${WORKSPACE_DIR}/spawn_x500.launch.py"

@@ -1,6 +1,8 @@
 # Autonomous Indoor Drone Obstacle Navigation
 
-Autonomous drone navigation through an indoor obstacle course using **RRT\*** path planning with OctoMap-based collision checking, running on **PX4 SITL** with **Gazebo Sim**.
+Real-time autonomous drone navigation through an indoor obstacle course using **live-sensed RRT\* replanning** with a **reactive escape layer** (Santos et al. 2015), running on **PX4 SITL** with **Gazebo Sim**.
+
+The system uses a **two-layer control architecture**: a deliberative planner (~0.7 Hz RRT\* replanning against a rolling local OctoMap) and a fast reactive supervisor (~15 Hz tangential/vertical escape) for imminent obstacle threats.
 
 ---
 
@@ -8,22 +10,69 @@ Autonomous drone navigation through an indoor obstacle course using **RRT\*** pa
 
 | File | Description |
 |------|-------------|
-| `fly_mission.py` | Main mission script — defines the obstacle course as a sequence of segments, runs RRT* planning per-segment, smooths paths with B-splines, and executes them via PX4 offboard control (MAVSDK). |
+| `fly_mission.py` | Main mission runner — builds a live sensor bus, wires a rolling OctoMap, runs background RRT\* replanning toward coarse task-level goals, and overlays a reactive escape supervisor. Commands the drone via PX4 offboard control (MAVSDK). |
+| `sensor_interface.py` | Hardware-agnostic sensor bus. Defines `SensorBus` + per-sensor `*Backend` classes (stereo depth, ground lidar, optical flow). Swapping Gazebo for real hardware means writing new backends, not touching the rest of the codebase. |
+| `mapping.py` | Glue module: transforms raw sensor point clouds from body frame → world frame using the current pose, and feeds them into the rolling OctoMap (`env_checker.MapEnvironment`). |
+| `env_checker.py` | Rolling local OctoMap — `MapEnvironment` ingests live point clouds (stereo depth + ground lidar), provides the same query interface as the old static map (`is_point_occupied`, `is_sphere_free`, `is_line_free`), plus `nearest_obstacle()` for the reactive layer. Voxels decay over time so moving obstacles don't leave permanent ghosts. |
+| `reactive_escape.py` | Fast reactive layer implementing Santos et al. 2015 (Section III). Computes safety-zone function `D(ρ, ρ̇)` and vertical/lateral escape points at ~15 Hz. Preempts the planner's setpoint when an obstacle enters the safety zone. |
+| `rrt_planner.py` | RRT\* path planner — **unchanged** from the static-map version. Goal-biased + midline-biased sampling, B-spline smoothing, path validation. Talks to `env` only through `is_line_free`/`is_sphere_free`. |
 | `launch_sim.sh` | Bash script to launch PX4 SITL with the custom Gazebo world. Handles process cleanup, resource path setup, world SDF symlinking, and drone spawn position. |
-| `rrt_planner.py` | RRT* path planner implementation with goal-biased sampling, B-spline smoothing, and path validation against the OctoMap. |
-| `env_checker.py` | OctoMap environment wrapper — loads the `.bt` octree file and provides sphere-based collision checking (`is_sphere_free`). |
-| `world_map.bt` | Pre-built OctoMap of the arena. The RRT* planner uses this for collision queries. |
-| `obstacle_course.sdf` | Gazebo SDF world file describing the full obstacle course (walls, bars, tubes, windows). |
-| `clean_px4.sh` | Utility script to purge PX4 build artifacts, ccache, flight logs (`.ulg`), and ROS 2 logs to recover disk space. |
-| `build instructions.md` | Step-by-step guide for launching the simulation and running the mission. |
+| `obstacle_course.sdf` | Gazebo SDF world file describing the full obstacle course. |
+| `architecture_new.md` | Detailed design document explaining the two-layer architecture, sensor fusion pipeline, and hardware porting notes. |
+| `drone_env.yml` | Conda environment spec (Python 3.12, conda-forge) with all dependencies. |
+| `clean_px4.sh` | Utility script to purge PX4 build artifacts, ccache, flight logs, and ROS 2 logs. |
 
 ---
 
-## 2. Coordinate Transformations & PX4 Pitfalls
+## 2. Architecture Overview
+
+```
+                     ┌─────────────────────────────┐
+                     │   Rolling Local OctoMap      │
+                     │   (env_checker.py)           │
+                     │   fed by stereo depth +      │
+                     │   ground lidar, decays stale │
+                     │   voxels over time            │
+                     └───────────┬─────────────────┘
+                                 │ is_point_occupied / is_sphere_free / is_line_free
+              ┌──────────────────┼───────────────────────┐
+              │                  │                        │
+   ┌──────────▼─────────┐   ┌────▼─────────────────┐      │
+   │ Deliberative layer  │   │ Reactive layer        │      │
+   │ RRT* replanning     │   │ (reactive_escape.py)  │      │
+   │ (ReplanningNavigator│   │ tangential/vertical   │      │
+   │  in fly_mission.py) │   │ escape, Santos 2015    │      │
+   │ ~0.7 Hz (1.5s period│   │ Sec III supervisor     │      │
+   │  or on invalidation)│   │ ~15 Hz                 │      │
+   └──────────┬──────────┘   └───────┬───────────────┘      │
+              │ setpoint              │ override (if triggered)
+              └──────────┬────────────┘
+                         ▼
+              drone.offboard.set_position_ned(...)
+```
+
+### Sensor Suite
+
+| Sensor | Facing | Role | Backend Class |
+|--------|--------|------|---------------|
+| RGB-D / Stereo Camera | Forward | Primary obstacle geometry → point cloud → OctoMap | `GazeboStereoDepthBackend` |
+| Ground Lidar | Down | AGL altitude + floor occupancy in map | `GazeboGroundLidarBackend` |
+| Optical Flow | Forward | Body-frame velocity → feeds ρ̇ (collision velocity) | `GazeboOpticalFlowBackend` |
+| Logitech Webcam | Down | Auxiliary — stub for future visual odometry / marker detection | *(not yet wired)* |
+
+### Data Flow (one depth frame)
+
+1. `GazeboStereoDepthBackend` acquires a point cloud in the **camera optical frame** at ~10 Hz.
+2. Applies the fixed camera→body extrinsic (`cam_R`, `cam_t`) to get body-frame points.
+3. `SensorBus` forwards the cloud to `MapUpdateBridge.handle_cloud`, which fetches the current pose from `LivePose` and applies body→world transform (`mapping.body_cloud_to_world`).
+4. The world-frame cloud goes into `MapEnvironment.ingest_point_cloud` (OctoMap raycasting: marks endpoints occupied, rays as free space).
+5. Voxels not re-observed within `decay_s` (8 s) are cleared by `decay_stale_voxels()` — this handles moving obstacles.
+
+---
+
+## 3. Coordinate Transformations & PX4 Pitfalls
 
 ### The Three Coordinate Frames
-
-This project juggles **three different coordinate systems**, and getting them wrong is the #1 source of crashes:
 
 ```
 ┌─────────────┐     ┌─────────────────┐     ┌──────────────┐
@@ -40,145 +89,134 @@ This project juggles **three different coordinate systems**, and getting them wr
 | Y (lateral) | −Gazebo **X** | Left = positive       |
 | Z (up)      | Gazebo **Z**  | Up = positive         |
 
-So a Gazebo coordinate `(3.0, -16.3, 1.0)` maps to Custom `(-16.3, -3.0, 1.0)`.
-
 **Custom (ENU) → PX4 (NED):**
 
-PX4 uses North-East-Down internally. The `enu_to_ned()` function converts:
 ```
 North =  Custom X
 East  = −Custom Y
 Down  = −Custom Z
 ```
 
-### The −4 m Forward Offset
-
-The SDF model coordinates for the first blue window (exit_wall) predict Custom X ≈ −12.1, but in the actual simulation the window sits at Custom X ≈ **−16.1**. This ~4 m offset is baked into every segment goal. If you reposition obstacles in the SDF, you must re-measure and update all segment X coordinates accordingly.
-
 ### PX4 SITL Pitfalls & How the Launch Script Solves Them
 
 | Pitfall | What goes wrong | How `launch_sim.sh` fixes it |
-|---------|----------------|----------------------------------|
-| **Stale processes** | Previous `px4`, `gz`, `gzserver` processes linger and block ports or corrupt state. | `killall -9 px4 ruby gz gzserver gzclient mavsdk_server` + cleanup of `/tmp/px4*` |
-| **Missing world SDF** | PX4 can't find the custom Gazebo world file. | Symlinks the SDF into `PX4-Autopilot/Tools/simulation/gz/worlds/` and sets `GZ_SIM_RESOURCE_PATH`. |
-| **Spawn position mismatch** | The drone spawns at origin instead of the intended position, causing the ENU→NED offset math to be wrong. | Exports `PX4_GZ_MODEL_POSE="3.0,-16.3,1.0,0,0,0"` which must match `START_POS` in `fly_mission.py`. |
-| **Origin Z assumption** | PX4's NED origin is where the drone was armed (ground level), but `START_POS` has Z=1.0 (the Gazebo floor). | `fly_mission.py` sets `origin Z = 0.0` when computing NED offsets, so altitudes are relative to the arming point, not the SDF floor. |
+|---------|----------------|-------------------------------------|
+| **Stale processes** | Previous `px4`, `gz` etc. linger and block ports. | `killall -9 px4 ruby gz gzserver gzclient mavsdk_server` + `/tmp/px4*` cleanup |
+| **Missing world SDF** | PX4 can't find the custom world. | Symlinks SDF into PX4 tools dir, sets `GZ_SIM_RESOURCE_PATH`. |
+| **Spawn position mismatch** | Wrong ENU→NED offset math. | Exports `PX4_GZ_MODEL_POSE` matching `START_POS` in `fly_mission.py`. |
+| **Origin Z assumption** | NED origin is at arming altitude. | `fly_mission.py` sets `origin Z = 0.0` so altitudes are relative to ground. |
 
-> **Critical rule:** If you change `PX4_GZ_MODEL_POSE` in the launch script, you **must** update `START_POS` in `fly_mission.py` using the same coordinate transform:  
+> **Critical rule:** If you change `PX4_GZ_MODEL_POSE` in the launch script, you **must** update `START_POS` in `fly_mission.py`:  
 > `START_POS = [Gazebo_Y, -Gazebo_X, Gazebo_Z]`
 
 ---
 
-## 3. Mission Segments & Fine-Tuning
+## 4. Mission Goals & Tuning
 
-### How Segments Work
+### Coarse Goals (Not Hardcoded Waypoints)
 
-The obstacle course is divided into **segments** — each one is an independent RRT* planning problem. Every segment has:
+Unlike the old per-segment system, the new pipeline uses **coarse task-level goals** — high-level intent like "cross the corridor" rather than hand-tuned obstacle-hugging waypoints. The planner + reactive layer discover the actual route live from sensor data.
 
 ```python
-{
-    "label":  "Human-readable name",
-    "goal":   [X, Y, Z],        # Target position in Custom ENU
-    "radius": 0.20,              # Drone collision sphere radius (metres)
-    "bounds": [(Xmin, Xmax), (Ymin, Ymax), (Zmin, Zmax)],  # RRT sampling box
-}
+COARSE_GOALS = [
+    {"label": "Cross corridor", "goal": [1.0, -3.10, 3.0], "radius": 0.25},
+]
 ```
 
-- **`goal`** — Where the drone should end up after this segment.
-- **`radius`** — The collision sphere used for obstacle clearance checks. Tighter passages need smaller radii (e.g., 0.15 for windows).
-- **`bounds`** — The 3D box within which RRT* randomly samples points. **This is the most important tuning parameter.**
+A single generous `GLOBAL_BOUNDS` box replaces the old per-segment bounds. The rolling map + reactive layer are what keep the drone safe inside this volume.
 
-### Current Segment Sequence (11 segments)
+### Tuning Guide
 
-```
-1. Lateral Align       → Lift off to window height
-2. Window 1            → Fly through first blue window
-3. Ascent              → Climb toward red bar height
-4. Over Red Bar        → Clear the red bar at Z=5.0
-5. Descent 1           → Begin dropping altitude
-6. Descent 2           → Drop to Z=0.36 (near ground)
-7. Under Blue Bars     → Duck under bars at Z=0.88
-8. Bar Tube Intermed.  → Stay low past the bars
-9. Tube Passage        → Rise and pass through tube
-10. Window 2           → Fly through second blue window
-11. Final Hold         → Hold position beyond the course
-```
-
-### Fine-Tuning Guide
-
-**Why tight bounds matter:**  
-RRT* samples points *uniformly* within the bounds. Large bounds waste samples in irrelevant regions, leading to slower convergence and paths that thread too close to obstacles. Always make bounds as tight as possible around the intended flight corridor.
-
-**Example — Fixing a drone that clips the blue bars:**
-
-The blue bars sit at Z=0.88. Suppose your "Under Blue Bars" segment has:
-```python
-{
-    "goal":   [-8.5, -3.66, 0.5],
-    "bounds": [(-12.0, -7.5), (-4.7, -2.7), (0.3, 2.0)],  # ← Z upper bound too high!
-}
-```
-The Z bounds go up to 2.0, so RRT* might generate waypoints at Z=1.5 — above the bars. Fix by tightening the Z upper bound:
-```python
-{
-    "goal":   [-8.5, -3.66, 0.4],
-    "bounds": [(-12.0, -7.5), (-4.7, -2.7), (0.3, 0.65)],  # ← Z capped below bar height
-}
-```
-
-**General tuning tips:**
-
-1. **Big altitude changes → split into multiple segments.** Going from Z=5.0 to Z=0.4 in one segment requires huge Z bounds. Split it into "Descent 1" and "Descent 2" with progressively tighter Z ranges.
-2. **Tight passages (windows) → reduce `radius` to 0.15.** This gives the planner more room to find valid paths through narrow openings.
-3. **Watch B-spline overshoot.** The path smoother can push waypoints outside bounds. The code clamps them back (`clamp_path_to_bounds`), but if the overshoot is severe, RRT* falls back to the raw (unsmoothed) path.
-4. **Run and observe.** Check the terminal output — if a segment keeps timing out or falling back to raw paths, its bounds likely need adjusting.
+- **`REPLAN_PERIOD_S` (1.5s):** How often RRT\* re-plans. Lower = more responsive but more CPU. Path is also re-planned immediately when the remaining path clips a newly-occupied voxel.
+- **`REACTIVE_TICK_HZ` (15 Hz):** Fast escape loop rate. Trades CPU for response latency.
+- **`MAP_DECAY_PERIOD_S` (1.0s):** How often stale voxels are cleared. Shorter = faster clearing of moved obstacles, but more churn.
+- **`SafetyZoneParams`:** Paper's D(ρ, ρ̇) constants — `rho0` (baseline safety radius), `k_rho`/`k_rho_dot` (velocity sensitivity), `z_max` (max escape altitude).
+- **RRT\* parameters** (`step_size=0.4`, `search_radius=1.2`, `max_iter=6000`): unchanged from the static version.
 
 ---
 
-## 4. Running the Mission
+## 5. Porting to Real Hardware
 
-The full step-by-step instructions are in **[build instructions.md](build%20instructions.md)**.
+Everything above the `GazeboSensorSource` class in `fly_mission.py` is sensor-and-simulator-agnostic. To move to real hardware:
 
-### 4.1 Setting Up the Conda Environment
+1. **Write a `HardwareSensorSource`** with the same `fetch_cloud`/`fetch_range`/`fetch_flow` methods, subscribing to real ROS2 sensor topics.
+2. **Re-measure `cam_R`/`cam_t`** in `build_sensor_bus()` to match the real camera's mount pose.
+3. **Swap the MAVSDK connection string** from `udpin://127.0.0.1:14540` (SITL) to your real MAVLink endpoint.
+4. Everything else (`MapEnvironment`, `MapUpdateBridge`, `ReplanningNavigator`, `ReactiveEscapeSupervisor`, RRT\*) runs unmodified.
 
-The repository includes a `drone_env.yaml` file that captures all Python dependencies. To recreate the environment on a fresh machine:
+See [architecture_new.md](architecture_new.md) for full hardware porting details.
+
+---
+
+## 6. Running the Mission
+
+Full step-by-step instructions are in **[build instructions.md](build%20instructions.md)**.
+
+### 6.1 Prerequisites
+
+- **Ubuntu 24.04 LTS**
+- **ROS 2 Jazzy Jalisco** installed at `/opt/ros/jazzy/`
+- **PX4-Autopilot** cloned at `~/PX4-Autopilot`
+- **Gazebo Harmonic** (ships with ROS 2 Jazzy)
+- **Miniconda** with `conda-forge` channel
+
+### 6.2 Setting Up the Conda Environment
 
 ```bash
-# Create the environment from the YAML file
-conda env create -f drone_env.yaml
-
-# Activate it
-conda activate drone_env
-```
-
-If the environment already exists and you want to update it to match the YAML:
-
-```bash
-conda env update -f drone_env.yaml --prune
-```
-
-> **Note:** The `--prune` flag removes any packages from the existing environment that are not listed in the YAML, keeping it in sync with the repo.
-
-### 4.2 Quick Start
-
-Quick summary:
-
-```bash
-# Terminal 1 — Activate environment & launch simulation
 source ~/miniconda3/bin/activate
+conda env create -f drone_env.yml
 conda activate drone_env
+```
+
+Link ROS 2 Jazzy's Python packages into the Conda environment:
+
+```bash
+conda activate drone_env
+CONDA_SITE_PACKAGES=$(python -c "import site; print(site.getsitepackages()[0])")
+echo "/opt/ros/jazzy/lib/python3.12/site-packages" | sudo tee $CONDA_SITE_PACKAGES/ros2_jazzy.pth > /dev/null
+```
+
+> **Note:** To rebuild from scratch: `conda env remove -n drone_env -y` then re-create. Do **not** use `conda env update` across Python versions.
+
+### 6.3 Quick Start
+
+> **Critical rule:** Always source ROS 2 Jazzy **before** activating Conda. Never run `make px4_sitl` inside Conda.
+
+```bash
+# ──────────────────────────────────────────────────────────────
+# Terminal 1 — Launch PX4 SITL + Gazebo (NO Conda here)
+# ──────────────────────────────────────────────────────────────
+jazzy    # alias for: source /opt/ros/jazzy/setup.bash
 cd path/to/Autonomous-UAV-Obstacle-Avoidance
 ./launch_sim.sh
 
-# Terminal 2 — Open the Gazebo GUI to watch the drone
+# ──────────────────────────────────────────────────────────────
+# Terminal 2 — (Optional) Open the Gazebo GUI to watch the drone
+# ──────────────────────────────────────────────────────────────
 gz sim -g
 
-# Terminal 3 — Run the mission
+# ──────────────────────────────────────────────────────────────
+# Terminal 3 — Run the mission (ROS 2 first, then Conda)
+# ──────────────────────────────────────────────────────────────
+jazzy    # alias for: source /opt/ros/jazzy/setup.bash
+source ~/miniconda3/bin/activate
+conda activate drone_env
 cd path/to/Autonomous-UAV-Obstacle-Avoidance
 python3 fly_mission.py
 
+# ──────────────────────────────────────────────────────────────
 # After the mission — Clean up disk space
+# ──────────────────────────────────────────────────────────────
 ./clean_px4.sh
 ```
 
 Press `Ctrl+C` in Terminal 1 to stop the simulation when done.
+
+---
+
+## 7. Known Limitations
+
+- **Obstacle orientation (α):** `reactive_escape.py` assumes α=0 (simple ±90° tangent) rather than estimating orientation from the point cloud. See architecture_new.md § 6 for details.
+- **`nearest_obstacle()`:** Uses a coarse grid scan; would benefit from a KD-tree for larger search radii.
+- **Yaw command:** Fixed at 0° rather than computed from direction of travel, to simplify multi-source setpoint arbitration.
+- **Ground-facing webcam:** Present in the sensor bus pattern but not wired to any pipeline — lidar + optical flow already cover AGL and velocity.

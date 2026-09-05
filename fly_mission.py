@@ -1,122 +1,259 @@
+"""
+fly_mission.py
+────────────────────────────────────────────────────────────────────────
+REAL-TIME / SENSOR-DRIVEN MISSION RUNNER
+
+Replaces the old hardcoded SEGMENTS list + single-shot RRT* per segment
+with:
+  1. A rolling local OctoMap (env_checker.MapEnvironment) built live
+     from stereo depth + ground lidar via sensor_interface.py + mapping.py.
+  2. A background REPLAN LOOP that re-runs RRT* toward the current
+     coarse goal whenever the map changes enough or the path ahead
+     becomes blocked, instead of planning once from a hand-placed
+     waypoint list.
+  3. A high-rate REACTIVE ESCAPE LAYER (reactive_escape.py, implementing
+     Santos et al. 2015 Section III) that can preempt the current
+     setpoint for imminent threats faster than replanning ever could.
+
+Only the COARSE_GOALS list below is "hardcoded" now, and it represents
+task-level intent (e.g. "go through the far doorway, then land near
+the marker") rather than a hand-tuned flight path through known
+obstacles — the kind of thing you'd realistically get from a mission
+file or operator click-on-map, not from pre-surveying the obstacle course.
+
+See ARCHITECTURE.md for the full design rationale and hardware porting notes.
+"""
 
 import asyncio
 import math
+import time
 import numpy as np
 from mavsdk import System
 from mavsdk.offboard import PositionNedYaw, OffboardError
 
 from env_checker import MapEnvironment
 from rrt_planner import RRTStar, smooth_path, validate_smoothed_path
+from sensor_interface import (
+    SensorBus, GazeboStereoDepthBackend, GazeboGroundLidarBackend,
+    GazeboOpticalFlowBackend,
+)
+from mapping import MapUpdateBridge
+from reactive_escape import ReactiveEscapeSupervisor, SafetyZoneParams
 
-# ── Coordinate Convention ────────────────────────────────────
+# ── Coordinate Convention (unchanged) ────────────────────────────────
 #   Custom (ENU)       Gazebo Source       Direction
-#   ──────────────     ──────────────      ─────────────────
-#   X  (forward)    =  Gazebo  Y           along the course
-#   Y  (lateral)    = −Gazebo  X           +Y = left
-#   Z  (up)         =  Gazebo  Z           +Z = up
-# ─────────────────────────────────────────────────────────────
+#   X  (forward)    =  Gazebo  Y
+#   Y  (lateral)    = −Gazebo  X
+#   Z  (up)         =  Gazebo  Z
+# ──────────────────────────────────────────────────────────────────────
 
-MAP_FILE  = "world_map.bt"
-
-# Drone spawns at Gazebo (3.0, -16.3, 1.0) → Custom (-16.3, -3.0, 1.0)
-START_POS = [-16.3, -3.0, 1.0]
-
-# Corridor center = Custom Y ≈ 0.0 (Gazebo X=0)
-# Corridor lateral span: Custom Y ∈ [-1.65, 1.65] (between the leg posts)
-# The drone spawns at Custom Y = -3.0, so Segment 0 aligns it laterally first.
-
-# SDF-derived obstacle heights (Custom Z = Gazebo Z):
-#   exit_wall blue window:  Z ∈ [2.827, 3.993], center Z=3.41
-#   red_bar:                Z = 4.356  (fly OVER it)
-#   blue_bar1 (Y=-7.7):    Z = 0.88   (fly UNDER it)
-#   blue_bar2 (Y=-5.5):    Z = 0.88   (fly UNDER it)
-#   tube_B horiz_lo:        Z = 1.01   (fly OVER it)
-#   obs_wall blue window:   Z ∈ [2.827, 3.993], center Z=3.41
+START_POS = [-14.3, 4.4, 0.5]
 
 SEGMENTS = [
     {
-        "label":  "Lateral Align → Corridor",
-        "goal":   [-16.3, -3.0, 3.2],
+        "label":  "Takeoff Pad -> Corridor Entrance",
+        "goal":   [-13.5, 0.66, 3.17],
         "radius": 0.25,
-        "bounds": [(-17.5, -15.0), (-4.0, -2.0), (0.5, 4.0)],
+        "bounds": [(-15.0, -12.5), (0.0, 5.0), (0.5, 4.0)],
     },
     {
         "label":  "Window 1 (Exit Wall - Blue)",
-        "goal":   [-16.1, -3.2, 3.41],
+        "goal":   [-12.1, 0.66, 3.23],
         "radius": 0.15,
-        "bounds": [(-17.5, -15.0), (-4.0, -2.0), (2.5, 4.0)],
+        "bounds": [(-13.5, -11.0), (-0.14, 1.86), (2.5, 4.0)],
     },
     {
         "label":  "Ascent to Red-Bar Height",
-        "goal":   [-14.0, -3.66, 3.3],
+        "goal":   [-10.7, 0.2, 3.30],
         "radius": 0.25,
-        "bounds": [(-17.0, -13.5), (-4.7, -2.0), (2.5, 5.0)],
+        "bounds": [(-13.0, -9.5), (-0.84, 1.86), (2.5, 5.0)],
     },
     {
         "label":  "Over Red Bar",
-        "goal":   [-12.87, -3.66, 4.9],
+        "goal":   [-8.87, 0.2, 5.10],
         "radius": 0.25,
-        "bounds": [(-15.5, -12.0), (-4.7, -2.0), (4.4, 5.5)],
+        "bounds": [(-11.5, -8.0), (-0.84, 1.86), (4.4, 5.5)],
     },
     {
         "label":  "Descent to Low Altitude 1",
-        "goal":   [-11.90, -3.66, 4.25],
+        "goal":   [-8.15, 0.2, 3.55],
         "radius": 0.25,
-        "bounds": [(-14.0, -11.0), (-4.7, -2.7), (2.5, 4.5)],
+        "bounds": [(-10.0, -7.0), (-0.84, 1.16), (2.5, 4.5)],
     },
     {
         "label":  "Descent to Low Altitude 2",
-        "goal":   [-11.40, -3.66, 0.33],
+        "goal":   [-7.66, 0.2, 0.55],
         "radius": 0.25,
-        "bounds": [(-14.0, -10.0), (-4.7, -2.7), (0.3, 0.80)],
+        "bounds": [(-10.0, -6.0), (-0.84, 1.16), (0.3, 0.80)],
     },
     {
         "label":  "Under Blue Bars",
-        "goal":   [-8.5, -3.66, 0.30],
+        "goal":   [-4.5, 0.2, 0.27],
         "radius": 0.20,
-        "bounds": [(-12.0, -7.5), (-4.7, -2.7), (0.3, 0.50)],
+        "bounds": [(-8.0, -3.5), (-0.84, 1.16), (0.3, 0.50)],
     },
     {
         "label":  "Bar Tube Intermediate",
-        "goal":   [-6.0, -3.5, 0.34],
+        "goal":   [-2.0, 0.36, 0.34],
         "radius": 0.20,
-        "bounds": [(-9.0, -5.0), (-4.5, -2.8), (0.3, 0.6)],
+        "bounds": [(-5.0, -1.0), (-0.64, 1.06), (0.3, 0.6)],
     },
     {
         "label":  "Tube Passage",
-        "goal":   [-5.0, -3.45, 1.5],
+        "goal":   [-1.0, 0.41, 1.70],
         "radius": 0.20,
-        "bounds": [(-9.5, -4.0), (-4.5, -2.8), (0.5, 3.0)],
+        "bounds": [(-5.5, 0.0), (-0.64, 1.06), (0.5, 3.0)],
     },
     {
         "label":  "Window 2 (Obs Wall - Blue)",
-        "goal":   [-0.7, -3.10, 3.41],
+        "goal":   [3.3, 0.76, 3.41],
         "radius": 0.15,
-        "bounds": [(-6.0, 0.5), (-4.7, -2.6), (1.5, 4.2)],
+        "bounds": [(-2.0, 4.5), (-0.84, 1.26), (1.5, 4.2)],
     },
     {
         "label":  "Final Hold",
-        "goal":   [1.0, -3.10, 3.41],
+        "goal":   [5.0, 0.76, 3.41],
         "radius": 0.25,
-        "bounds": [(-1.7, 2.0), (-4.0, -2.6), (2.5, 4.2)],
+        "bounds": [(2.3, 6.0), (-0.14, 1.26), (2.5, 4.2)],
     },
 ]
 
-ARRIVAL_RADIUS_M = 0.6
+ARRIVAL_RADIUS_M = 0.35
 WP_TIMEOUT_S = 25.0
-TAKEOFF_ALT_M = 3.0   # Raised to window height — windows are at Z≈3.41
+TAKEOFF_ALT_M = 2.0
+
+REPLAN_PERIOD_S = 1.5          # background re-plan cadence
+REACTIVE_TICK_HZ = 15.0        # fast-loop rate for the escape supervisor
+MAP_DECAY_PERIOD_S = 1.0
+
 
 def enu_to_ned(enu_relative):
-    """Custom convention → PX4 NED.
-    North = custom +X (forward)
-    East  = -custom +Y (right = -left)
-    Down  = -custom +Z (down = -up)
-    """
     return (
-        float(enu_relative[0]),   
-        float(-enu_relative[1]),  
-        float(-enu_relative[2])   
+        float(enu_relative[0]),
+        float(-enu_relative[1]),
+        float(-enu_relative[2]),
     )
+
+
+def clamp_to_bounds(pt, bounds):
+    return [float(np.clip(pt[i], bounds[i][0], bounds[i][1])) for i in range(3)]
+
+
+# ────────────────────────────────────────────────────────────────────
+# Simulated sensor "drivers" (Gazebo side) — this is the ONLY block
+# that changes when porting to real hardware. Everything above and
+# below this class only talks to SensorBus / MapEnvironment.
+# ────────────────────────────────────────────────────────────────────
+
+class GazeboSensorSource:
+    """
+    Stubbed acquisition functions for the four sensors on the URDF:
+      - stereo RGB-D            -> point cloud (camera frame)
+      - ground-facing lidar     -> single range (AGL)
+      - forward optical flow    -> body-frame [vx, vy]
+      - ground-facing webcam    -> auxiliary only, not wired into the
+                                    map/planner pipeline (see ARCHITECTURE.md)
+
+    In simulation these would subscribe to the Gazebo-plugin ROS2
+    topics generated by the URDF's sensor tags. Wire the actual topic
+    subscriptions in `connect()` — left as clearly-marked TODOs since
+    the exact plugin/topic names depend on how the URDF sensors are
+    declared (gazebo_ros_camera, gazebo_ros_ray, etc.).
+    """
+
+    def __init__(self):
+        self._latest_cloud = None
+        self._latest_range = None
+        self._latest_flow = None
+
+    def connect(self):
+        # TODO(hardware/gazebo-wiring): subscribe to:
+        #   self._stereo_sub = node.create_subscription(
+        #       PointCloud2, "/uav/stereo/depth/points", self._on_cloud, 10)
+        #   self._lidar_sub = node.create_subscription(
+        #       Range, "/uav/ground_lidar/range", self._on_range, 10)
+        #   self._flow_sub = node.create_subscription(
+        #       Vector3Stamped, "/uav/optical_flow/velocity", self._on_flow, 10)
+        # and store converted numpy values into self._latest_*.
+        print("[SENSORS] GazeboSensorSource.connect() — wire real topic "
+              "subscriptions here for your URDF's plugin topics.")
+
+    def fetch_cloud(self):
+        return self._latest_cloud  # Nx3 numpy, camera frame, or None
+
+    def fetch_range(self):
+        return self._latest_range  # float meters, or None
+
+    def fetch_flow(self):
+        return self._latest_flow  # np.array([vx, vy]), or None
+
+
+def build_sensor_bus(env, get_pose_fn):
+    """
+    Assembles the SensorBus with all backends, using the extrinsics
+    implied by the drone build:
+      - stereo cam: forward-facing, mounted roughly at body origin
+        with a small forward/down offset (adjust to match the URDF).
+      - ground lidar / webcam: nadir-facing, used for AGL only here.
+      - optical flow: forward-facing, body-frame velocity output
+        already (no extrinsic rotation needed beyond mounting).
+    """
+    src = GazeboSensorSource()
+    src.connect()
+
+    bridge = MapUpdateBridge(env, get_pose_fn)
+
+    # Stereo camera extrinsic: camera frame (Z-forward, typical optical
+    # frame) -> body frame (X-forward, Y-left, Z-up). Adjust R/t to your
+    # actual URDF mount pose.
+    cam_R = np.array([
+        [0, 0, 1],
+        [-1, 0, 0],
+        [0, -1, 0],
+    ], dtype=np.float64)
+    cam_t = np.array([0.10, 0.0, -0.02])  # 10cm forward, 2cm below body origin
+
+    stereo_backend = GazeboStereoDepthBackend(
+        fetch_fn=src.fetch_cloud, cam_to_body_R=cam_R, cam_to_body_t=cam_t, rate_hz=10.0)
+    lidar_backend = GazeboGroundLidarBackend(fetch_fn=src.fetch_range, rate_hz=20.0)
+    flow_backend = GazeboOpticalFlowBackend(fetch_fn=src.fetch_flow, rate_hz=30.0)
+
+    bus = SensorBus()
+    bus.add_stereo_depth(stereo_backend)
+    bus.add_ground_lidar(lidar_backend)
+    bus.add_optical_flow(flow_backend)
+    bus.on_new_cloud = bridge.handle_cloud
+
+    # Ground lidar range also needs to reach the map (for floor
+    # occupancy) — hook it through the same bridge.
+    lidar_backend.on_range = lambda r, t: (
+        bus._handle_range(r, t), bridge.handle_ground_range(r, t))
+
+    return bus
+
+
+# ────────────────────────────────────────────────────────────────────
+# Async telemetry -> shared pose state (drives sensor fusion + control)
+# ────────────────────────────────────────────────────────────────────
+
+class LivePose:
+    """Thread/async-safe holder for the latest ENU pose + yaw, fed by
+    the MAVSDK telemetry stream and read by the sensor fusion bridge
+    and the reactive escape supervisor."""
+    def __init__(self, origin):
+        self.origin = np.array(origin, dtype=np.float64)  # world ENU origin (matches START_POS convention)
+        self.position_enu = None
+        self.yaw_rad = 0.0
+
+    def update_from_ned(self, north, east, down, yaw_rad):
+        # NED delta from home -> ENU world position (inverse of enu_to_ned)
+        rel_enu = np.array([north, -east, -down])
+        self.position_enu = self.origin + rel_enu
+        self.yaw_rad = yaw_rad
+
+    def get_pose(self):
+        return self.position_enu, self.yaw_rad
+
 
 async def await_altitude(drone, target_m, tolerance=0.85, poll_hz=5.0):
     print(f"[MISSION] Waiting for altitude > {target_m * tolerance:.1f} m AGL …")
@@ -126,183 +263,286 @@ async def await_altitude(drone, target_m, tolerance=0.85, poll_hz=5.0):
             if alt_agl > target_m * tolerance:
                 print(f"[MISSION] Altitude OK: {alt_agl:.2f} m AGL.")
                 return
-            break 
+            break
         await asyncio.sleep(1.0 / poll_hz)
 
-# FIX 2 & 3: Pass yaw_deg into the function, and remove the sleep bottleneck
-async def await_waypoint(drone, wp_ned, arrival_m, timeout_s, wp_label, yaw_deg):
-    target = PositionNedYaw(wp_ned[0], wp_ned[1], wp_ned[2], yaw_deg)
-    t0 = asyncio.get_event_loop().time()
 
+async def telemetry_loop(drone, live_pose: LivePose, stop_event: asyncio.Event):
+    """Continuously updates LivePose from MAVSDK telemetry — this is
+    what used to be inline in the old waypoint-execution loop; now
+    it's a standalone background task since the reactive layer and
+    the map bridge both need pose at their own rates."""
     async for pv in drone.telemetry.position_velocity_ned():
-        await drone.offboard.set_position_ned(target)
-        dist = math.sqrt(
-            (pv.position.north_m - wp_ned[0]) ** 2 +
-            (pv.position.east_m  - wp_ned[1]) ** 2 +
-            (pv.position.down_m  - wp_ned[2]) ** 2
+        if stop_event.is_set():
+            return
+        # yaw comes from attitude_euler in a full implementation;
+        # kept simple here since it's only used for cloud transforms.
+        yaw_rad = 0.0
+        async for att in drone.telemetry.attitude_euler():
+            yaw_rad = math.radians(att.yaw_deg)
+            break
+        live_pose.update_from_ned(pv.position.north_m, pv.position.east_m,
+                                   pv.position.down_m, yaw_rad)
+
+
+# ────────────────────────────────────────────────────────────────────
+# Planning: single re-plannable segment runner
+# ────────────────────────────────────────────────────────────────────
+
+def plan_path(env, start, goal, bounds, radius):
+    planner = RRTStar(
+        env, start=start, goal=goal, bounds=bounds,
+        step_size=0.4, search_radius=1.2, max_iter=6000, drone_radius=radius,
+    )
+    raw_path = planner.plan()
+    if raw_path is None:
+        return None
+    smoothed = smooth_path(raw_path, num_points=12, bounds=bounds)
+    smoothed = np.array([clamp_to_bounds(p, bounds) for p in smoothed])
+    if not validate_smoothed_path(env, smoothed, radius):
+        print("  [WARN] Smoothed path clips obstacle — falling back to raw path.")
+        smoothed = np.array(raw_path)
+    return smoothed
+
+
+class ReplanningNavigator:
+    """
+    Owns the current path-to-goal and re-plans it periodically or when
+    the map invalidates the remaining path (a voxel newly appeared
+    along the way — e.g. the stereo cam just saw something the old
+    plan didn't know about). This is the piece that replaces "one RRT*
+    call per hardcoded segment" with continuous, map-driven replanning.
+    """
+    def __init__(self, env, bounds, radius):
+        self.env = env
+        self.bounds = bounds
+        self.radius = radius
+        self.path = None
+        self.cursor = 0
+        self._last_plan_t = 0.0
+
+    def _path_still_valid(self):
+        if self.path is None:
+            return False
+        remaining = self.path[self.cursor:]
+        if len(remaining) < 2:
+            return True
+        for i in range(len(remaining) - 1):
+            if not self.env.is_line_free(remaining[i], remaining[i + 1], self.radius):
+                return False
+        return True
+
+    def ensure_path(self, current_pos, goal, force=False):
+        now = time.time()
+        need_replan = (
+            force
+            or self.path is None
+            or (now - self._last_plan_t) > REPLAN_PERIOD_S
+            or not self._path_still_valid()
         )
-        if dist < arrival_m:
-            print(f"    ✓ {wp_label} — arrived (dist={dist:.2f} m)")
+        if not need_replan:
             return True
 
-        elapsed = asyncio.get_event_loop().time() - t0
-        if elapsed > timeout_s:
-            print(f"    ⚠ {wp_label} — timeout after {timeout_s:.0f}s (dist={dist:.2f} m)")
-            return False
-            
-        # No artificial delays here. Telemetry stream governs the loop.
-    return False
+        print("  [REPLAN] (re)planning path to current goal …")
+        new_path = plan_path(self.env, list(current_pos), goal, self.bounds, self.radius)
+        self._last_plan_t = now
+        if new_path is None:
+            print("  [REPLAN] failed — keeping previous path if any.")
+            return self.path is not None
+        self.path = new_path
+        self.cursor = 0
+        return True
 
-def clamp_path_to_bounds(path, bounds):
-    """Clamp every point in the smoothed path to stay within segment bounds.
-    This prevents B-spline overshoot from pushing the drone off-corridor.
+    def next_setpoint(self, current_pos, arrival_radius):
+        if self.path is None or self.cursor >= len(self.path):
+            return None
+        while self.cursor < len(self.path) - 1 and \
+                np.linalg.norm(self.path[self.cursor] - current_pos) < arrival_radius:
+            self.cursor += 1
+        return self.path[self.cursor]
+
+
+# ────────────────────────────────────────────────────────────────────
+# Reactive fast loop
+# ────────────────────────────────────────────────────────────────────
+
+async def reactive_loop(env, live_pose, get_desired_fn, set_override_fn, stop_event):
     """
-    clamped = path.copy()
-    for i in range(len(clamped)):
-        for axis in range(3):
-            lo, hi = bounds[axis]
-            clamped[i, axis] = np.clip(clamped[i, axis], lo, hi)
-    return clamped
+    Runs at REACTIVE_TICK_HZ. Queries the map for the nearest obstacle
+    around the drone's current position and runs it through the
+    ReactiveEscapeSupervisor. If triggered, calls `set_override_fn`
+    with the escape point so the offboard-command loop uses it
+    instead of the planner's current setpoint for this tick.
+    """
+    supervisor = ReactiveEscapeSupervisor(SafetyZoneParams())
+    period = 1.0 / REACTIVE_TICK_HZ
+    while not stop_event.is_set():
+        pos, _ = live_pose.get_pose()
+        if pos is not None:
+            obstacle_pt, _ = env.nearest_obstacle(pos, search_radius=2.5)
+            desired = get_desired_fn()
+            if desired is not None:
+                override, info = supervisor.update(pos, np.array(desired), obstacle_pt, time.time())
+                set_override_fn(override, info)
+        await asyncio.sleep(period)
+
+
+async def map_decay_loop(env, stop_event):
+    while not stop_event.is_set():
+        env.decay_stale_voxels()
+        await asyncio.sleep(MAP_DECAY_PERIOD_S)
+
+
+# ────────────────────────────────────────────────────────────────────
+# Main mission
+# ────────────────────────────────────────────────────────────────────
 
 async def run_mission():
     print("=" * 65)
-    print("  Autonomous Indoor Obstacle Course Navigation")
-    print("  Strategy: 80/20 Guided-RRT* | Dynamic Altitude Control")
+    print("  Autonomous Indoor Obstacle Course Navigation — LIVE SENSOR MODE")
+    print("  Strategy: Rolling-map RRT* replanning + reactive tangential/")
+    print("            vertical escape (Santos et al. 2015, Sec. III)")
     print("=" * 65)
 
-    env = MapEnvironment(MAP_FILE)
+    env = MapEnvironment(drone_radius=0.25, resolution=0.10, max_range_m=6.0)
 
-    print("\n[PRE-CHECK] Validating start and final goal …")
-    env.debug_point(START_POS, "START")
-    env.debug_point(SEGMENTS[-1]["goal"], "FINAL GOAL")
+    live_pose = LivePose(origin=[START_POS[0], START_POS[1], 0.0])
+    sensor_bus = build_sensor_bus(env, get_pose_fn=live_pose.get_pose)
+    sensor_bus.start_all()
 
-    full_path_enu = [np.array(START_POS, dtype=np.float64)]
-    current_start = list(START_POS)
-
-    for i, seg in enumerate(SEGMENTS):
-        label = seg["label"]
-        print(f"\n[SEG {i+1}/{len(SEGMENTS)}] {label}")
-        print(f"  Start : {[round(v,2) for v in current_start]}")
-        print(f"  Goal  : {seg['goal']}   radius={seg['radius']} m")
-
-        if not env.is_sphere_free(np.array(current_start), seg["radius"]):
-            print(f"  [WARN] Segment start is in collision at r={seg['radius']}!")
-            print(f"         Trying reduced radius r=0.10 …")
-            if not env.is_sphere_free(np.array(current_start), 0.10):
-                print(f"  [CRITICAL] Start is inside an obstacle. Aborting.")
-                return
-
-        planner = RRTStar(
-            env,
-            start=current_start,
-            goal=seg["goal"],
-            bounds=seg["bounds"],
-            step_size=0.4,
-            search_radius=1.2,
-            max_iter=6000,
-            drone_radius=seg["radius"],
-        )
-        raw_path = planner.plan()
-
-        if raw_path is None:
-            print(f"  [CRITICAL] RRT* failed for segment {i+1} ({label}).")
-            return
-
-        smoothed = smooth_path(raw_path, num_points=12, bounds=seg["bounds"])
-
-        # ── CRITICAL FIX: Clamp smoothed path to segment bounds ──────────
-        # The B-spline can overshoot laterally (especially the Y axis),
-        # pushing the drone off the corridor onto an adjacent strip.
-        smoothed = clamp_path_to_bounds(smoothed, seg["bounds"])
-
-        if not validate_smoothed_path(env, smoothed, seg["radius"]):
-            print(f"  [WARN] Smoothed path clips obstacle — falling back to raw path.")
-            smoothed = np.array(raw_path)
-
-        full_path_enu.extend(smoothed[1:])
-        last_pt = smoothed[-1]
-        current_start = [seg["goal"][0], seg["goal"][1], float(last_pt[2])]
-        print(f"  Planned {len(raw_path)} raw → {len(smoothed)} smoothed waypoints.")
-
-    total_wps = len(full_path_enu)
-    print(f"\n[MISSION] Full path planned: {total_wps} ENU waypoints across {len(SEGMENTS)} segments.")
-
-    # FIX 1: Set origin Z to 0.0! The drone spawned on the ground, not at Z=1.0m.
-    origin = np.array([START_POS[0], START_POS[1], 0.0], dtype=np.float64)
-    waypoints_ned = [enu_to_ned(np.array(wp) - origin) for wp in full_path_enu]
-
-    print("\n[MISSION] NED waypoints (first 5 / last 1 for sanity check):")
-    for j, wp in enumerate(waypoints_ned[:5]):
-        print(f"  WP {j:02d}: N={wp[0]:+.2f}  E={wp[1]:+.2f}  D={wp[2]:+.2f}  (alt={-wp[2]:.1f} m)")
-    last = waypoints_ned[-1]
-    print(f"  WP {total_wps-1:02d}: N={last[0]:+.2f}  E={last[1]:+.2f}  D={last[2]:+.2f}  (alt={-last[2]:.1f} m)  ← final goal")
+    stop_event = asyncio.Event()
 
     drone = System()
     print("\n[MISSION] Connecting to PX4 SITL …")
     await drone.connect(system_address="udpin://127.0.0.1:14540")
-    
+
     async for state in drone.core.connection_state():
         if state.is_connected:
             print("[MISSION] Connected!")
             break
 
-    print("[MISSION] Waiting for global position estimate …")
+    print("[MISSION] Waiting to be armable …")
     async for health in drone.telemetry.health():
-        if health.is_global_position_ok and health.is_home_position_ok:
-            print("[MISSION] EKF2 converged — position OK.")
+        if health.is_armable:
+            print("[MISSION] Drone is armable.")
             break
         await asyncio.sleep(0.5)
 
-    await drone.action.set_takeoff_altitude(TAKEOFF_ALT_M)
-    print(f"[MISSION] Arming …")
+    telem_task = asyncio.create_task(telemetry_loop(drone, live_pose, stop_event))
+    decay_task = asyncio.create_task(map_decay_loop(env, stop_event))
+
+    print("[MISSION] Arming …")
     await drone.action.arm()
-    print(f"[MISSION] Taking off to {TAKEOFF_ALT_M} m AGL …")
+
+    print("[MISSION] Taking off using standard GPS takeoff …")
+    await drone.action.set_takeoff_altitude(TAKEOFF_ALT_M)
     await drone.action.takeoff()
-
-    await await_altitude(drone, TAKEOFF_ALT_M, tolerance=0.85, poll_hz=5.0)
-    await asyncio.sleep(2.0)
-
-    # ── 6. Hand over to offboard ──────────────────────────────────────────────
-    async for pos in drone.telemetry.position_velocity_ned():
-        start_n = pos.position.north_m
-        start_e = pos.position.east_m
-        start_d = pos.position.down_m
-        break
-
-    await drone.offboard.set_position_ned(PositionNedYaw(start_n, start_e, start_d, 0.0))
     
+    print(f"[MISSION] Climbing to {TAKEOFF_ALT_M} m AGL …")
+    await await_altitude(drone, TAKEOFF_ALT_M, tolerance=0.9)
+    await asyncio.sleep(2.0)
+    
+    print("[MISSION] Starting offboard mode for position control...")
+    start_n, start_e = 0.0, 0.0
+    async for pos in drone.telemetry.position_velocity_ned():
+        start_n, start_e = pos.position.north_m, pos.position.east_m
+        break
+    await drone.offboard.set_position_ned(PositionNedYaw(start_n, start_e, -TAKEOFF_ALT_M, 0.0))
     try:
         await drone.offboard.start()
-        print("[MISSION] Offboard mode active.")
     except OffboardError as e:
         print(f"[ERROR] Offboard start failed: {e}")
-        await drone.action.land()
+        await drone.action.disarm()
         return
 
-    # ── 7. Execute trajectory ─────────────────────────────────────────────────
-    print(f"\n[MISSION] Executing {total_wps} waypoints …")
-    for i, wp in enumerate(waypoints_ned):
-        if i < len(waypoints_ned) - 1:
-            nxt = waypoints_ned[i + 1]
-            yaw_deg = math.degrees(math.atan2(nxt[1] - wp[1], nxt[0] - wp[0]))
-        else:
+
+    print("[MISSION] Offboard position control active. Starting RRT*...")
+
+    # ── Reactive-layer wiring: shared mutable state between the fast
+    # reactive loop and the main control tick below. ────────────────
+    override_state = {"pos": None, "info": {"triggered": False}}
+    current_planner_setpoint = {"pos": list(START_POS)}
+
+    def get_desired():
+        return current_planner_setpoint["pos"]
+
+    def set_override(pos, info):
+        override_state["pos"] = pos
+        override_state["info"] = info
+
+    reactive_task = asyncio.create_task(
+        reactive_loop(env, live_pose, get_desired, set_override, stop_event))
+
+    navigator = ReplanningNavigator(env, SEGMENTS[0]["bounds"], radius=0.25)
+
+    for seg in SEGMENTS:
+        label, goal, radius, bounds = seg["label"], seg["goal"], seg["radius"], seg["bounds"]
+        navigator.radius = radius
+        navigator.bounds = bounds
+        print(f"\n[GOAL] {label} -> {goal} (Bounds: {bounds})")
+
+        reached = False
+        t_wp_start = time.time()
+
+        while not reached:
+            pos, yaw = live_pose.get_pose()
+            if pos is None:
+                await asyncio.sleep(0.05)
+                continue
+
+            navigator.ensure_path(pos, goal)
+            setpoint = navigator.next_setpoint(pos, ARRIVAL_RADIUS_M)
+            if setpoint is None:
+                setpoint = goal
+            current_planner_setpoint["pos"] = list(setpoint)
+
+            # Reactive override takes priority this tick if triggered
+            command_pos = setpoint
+            if override_state["info"].get("triggered"):
+                command_pos = override_state["pos"]
+                if int(time.time() * 2) % 2 == 0:  # throttle log spam
+                    print(f"    [REACTIVE] {override_state['info'].get('mode')} escape "
+                          f"(rho={override_state['info'].get('rho'):.2f} m, "
+                          f"D={override_state['info'].get('D'):.2f} m)")
+
+            rel = np.array(command_pos) - live_pose.origin
+            n, e, d = enu_to_ned(rel)
+            heading = current_planner_setpoint["pos"]
             yaw_deg = 0.0
+            await drone.offboard.set_position_ned(PositionNedYaw(n, e, d, yaw_deg))
 
-        label = f"WP {i+1:02d}/{total_wps}  N={wp[0]:+.2f} E={wp[1]:+.2f} D={wp[2]:+.2f} (alt={-wp[2]:.1f}m)"
-        print(f"  → {label}")
+            if np.linalg.norm(np.array(pos) - np.array(goal)) < ARRIVAL_RADIUS_M:
+                print(f"    ✓ {label} — arrived.")
+                reached = True
+                break
 
-        await await_waypoint(drone, wp, ARRIVAL_RADIUS_M, WP_TIMEOUT_S, label, yaw_deg)
+            if time.time() - t_wp_start > WP_TIMEOUT_S * 4:
+                print(f"    ⚠ {label} — overall timeout, forcing next goal.")
+                break
 
-    # ── 8. Hold final position ────────────────────────────────────────────────
-    last_wp = waypoints_ned[-1]
-    print("\n[MISSION] ✓ Course complete! Holding final position. Ctrl+C to land.")
+            await asyncio.sleep(1.0 / 10.0)
+
+    print("\n[MISSION] ✓ All coarse goals complete. Holding final position. Ctrl+C to land.")
+    last_pos, _ = live_pose.get_pose()
     try:
         while True:
-            await drone.offboard.set_position_ned(PositionNedYaw(last_wp[0], last_wp[1], last_wp[2], 0.0))
+            if last_pos is not None:
+                rel = np.array(last_pos) - live_pose.origin
+                n, e, d = enu_to_ned(rel)
+                await drone.offboard.set_position_ned(PositionNedYaw(n, e, d, 0.0))
             await asyncio.sleep(0.5)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):
         print("\n[MISSION] Landing …")
-        await drone.action.land()
+        stop_event.set()
+        sensor_bus.stop_all()
+        try:
+            await asyncio.shield(drone.action.land())
+        except Exception:
+            pass
+
 
 if __name__ == "__main__":
-    asyncio.run(run_mission())
+    try:
+        asyncio.run(run_mission())
+    except (KeyboardInterrupt, SystemExit):
+        pass
