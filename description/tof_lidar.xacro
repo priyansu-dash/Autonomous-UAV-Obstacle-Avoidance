@@ -60,7 +60,9 @@
                 <resolution>0.01</resolution> 
             </range>
             </ray>
-            <topic>lidar/scan</topic>
+            <!-- no <topic> override: PX4 gz_bridge listens on the default scoped
+                 topic .../link/lidar_sensor_link/sensor/lidar/scan for its
+                 distance sensor (needed for optical-flow scaling). -->
             <always_on>1</always_on> 
             <visualize>true</visualize> 
         </sensor>

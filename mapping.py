@@ -55,12 +55,26 @@ class MapUpdateBridge:
         """
         self.env = env
         self.get_pose_fn = get_pose_fn
+        self.last_cloud_world = None
+        # Optional fn() -> (pos, yaw) at the CAPTURE time of the cloud being
+        # handled. Clouds arrive ~2 Hz and late: transforming with the pose at
+        # ARRIVAL while the drone descends put the blue bars 0.3-0.4 m too low,
+        # right inside the pass lane (log 18:24 → lane "BLOCKED").
+        self.pose_at_capture_fn = None
+        self.cloud_seq = 0                     # increments per transformed cloud
+        self.last_cloud_time = 0.0             # wall time of the last transformed cloud
 
     def handle_cloud(self, cloud_body, stamp):
-        pos, yaw = self.get_pose_fn()
+        pos, yaw = self.pose_at_capture_fn() if self.pose_at_capture_fn else self.get_pose_fn()
         if pos is None:
             return  # no pose estimate yet — drop this frame rather than mis-place it
+        self.env.mark_free_sphere(pos, radius=0.3)
         cloud_world = body_cloud_to_world(cloud_body, pos, yaw)
+        self.last_cloud_body, self.last_pose_used = cloud_body, (np.array(pos), float(yaw))
+        self.last_cloud_world = cloud_world      # live view for gate verification
+        import time as _t
+        self.cloud_seq += 1
+        self.last_cloud_time = _t.time()
         self.env.ingest_point_cloud(cloud_world, sensor_origin_world=pos, stamp=stamp)
 
     def handle_ground_range(self, altitude_agl, stamp):

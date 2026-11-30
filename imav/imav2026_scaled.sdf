@@ -25,6 +25,10 @@
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
     <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact" />
+    <!-- PX4 optical flow: PX4's own launch loads this from its server.config,
+         but ros_gz_sim only loads plugins listed in the world. Without it the
+         flow sensor is never created and EKF2 gets no horizontal aiding. -->
+    <plugin filename="libOpticalFlowSystem.so" name="custom::OpticalFlowSystem" />
 
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu" />
     <plugin filename="gz-sim-air-pressure-system" name="gz::sim::systems::AirPressure" />
@@ -58,9 +62,11 @@
         <visual name="vis">
           <geometry><box><size>15.4 30.8 0.044</size></box></geometry>
           <material>
-            <ambient>0.80 0.06 0.06 1</ambient>
-            <diffuse>0.80 0.06 0.06 1</diffuse>
-            <pbr><metal><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr>
+            <!-- High-contrast multi-scale texture: optical flow needs trackable
+                 features (flat colour -> "not enough good matches"). -->
+            <ambient>1 1 1 1</ambient>
+            <diffuse>1 1 1 1</diffuse>
+            <pbr><metal><albedo_map>model://materials/textures/floor_texture.jpg</albedo_map><roughness>0.8</roughness><metalness>0.0</metalness></metal></pbr>
           </material>
         </visual>
       </link>

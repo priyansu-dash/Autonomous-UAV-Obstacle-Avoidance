@@ -4,7 +4,8 @@
     <joint name="camera_mount_joint" type="fixed">
         <parent link="base_link" />
         <child link="camera_link" />
-        <origin xyz=".12 .03 0" rpy="0 0 0" />
+        <!-- pitched 15 deg nose-down (0.2618 rad); keep in sync with CAM_PITCH_DOWN_DEG in fly_mission.py -->
+        <origin xyz=".12 .03 0" rpy="0 0.2618 0" />
     </joint>
 
     <link name="camera_link">

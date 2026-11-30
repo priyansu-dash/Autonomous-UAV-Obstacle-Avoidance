@@ -72,7 +72,8 @@
             </clip>
             </camera>
             <always_on>1</always_on> 
-            <topic>flow_camera/image</topic>
+            <!-- no <topic> override: PX4's optical_flow plugin reads images from the
+                 default scoped topic .../link/flow_link/sensor/flow_camera/image -->
             <update_rate>50</update_rate> 
             <visualize>true</visualize> 
         </sensor>

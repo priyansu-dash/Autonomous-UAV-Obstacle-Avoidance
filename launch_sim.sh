@@ -34,6 +34,10 @@ else
     exit 1
 fi
 
+# Pin Gazebo transport to loopback: extra interfaces (Cloudflare WARP,
+# VPNs) break discovery, so the GUI/spawner never find the server.
+export GZ_IP=127.0.0.1
+
 echo "[LAUNCH] Cleaning up stale processes …"
 killall -9 px4 ruby gz gzserver gzclient mavsdk_server MicroXRCEAgent 2>/dev/null || true
 sleep 1

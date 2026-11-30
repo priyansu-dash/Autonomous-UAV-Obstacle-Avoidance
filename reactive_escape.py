@@ -31,6 +31,9 @@ class SafetyZoneParams:
     k_rho: float = 0.6       # saturation constant
     k_rho_dot: float = -8.5  # saturation constant (paper uses negative sign convention)
     z_max: float = 5.0       # max altitude the escape logic is allowed to use
+    z_step: float = 0.6      # vertical escape: climb this far above the drone, not to z_max
+    release_margin: float = 0.3   # hysteresis: stay in escape until rho > D + this
+    release_hold_s: float = 1.0   # ...for this long
 
 
 class ReactiveEscapeSupervisor:
@@ -47,6 +50,9 @@ class ReactiveEscapeSupervisor:
         self.p = params or SafetyZoneParams()
         self._prev_rho = None
         self._prev_t = None
+        self._active_mode = None      # latched escape (hysteresis)
+        self._latched_z = None
+        self._clear_since = None
 
     def _safety_radius(self, rho, rho_dot):
         p = self.p
@@ -57,7 +63,13 @@ class ReactiveEscapeSupervisor:
             rho_dot = 0.0
         else:
             dt = max(now - self._prev_t, 1e-3)
-            rho_dot = (rho - self._prev_rho) / dt
+            raw = (rho - self._prev_rho) / dt
+            # Low-pass: raw rho_dot is noisy (nearest voxel jumps between
+            # points), and with k_rho_dot=-8.5 the tanh swings D between
+            # rho0 and rho0+k_rho, flipping the escape on and off.
+            prev = getattr(self, "_rho_dot_f", 0.0)
+            rho_dot = 0.8 * prev + 0.2 * raw
+            self._rho_dot_f = rho_dot
         self._prev_rho = rho
         self._prev_t = now
         return rho_dot
@@ -80,7 +92,23 @@ class ReactiveEscapeSupervisor:
         info = {"triggered": False, "rho": rho, "rho_dot": rho_dot, "D": D}
 
         if rho >= D:
-            return None, info  # outside safety zone — planner's waypoint stands
+            if self._active_mode is None:
+                return None, info  # outside safety zone — planner's waypoint stands
+            # Hysteresis: release only after clearly and steadily outside,
+            # so the setpoint doesn't flip between escape and planner heights.
+            if rho > D + self.p.release_margin:
+                self._clear_since = self._clear_since or now
+                if now - self._clear_since >= self.p.release_hold_s:
+                    self._active_mode, self._latched_z, self._clear_since = None, None, None
+                    return None, info
+            else:
+                self._clear_since = None
+            if self._active_mode == "vertical":
+                info.update(triggered=True, mode="vertical(hold)")
+                return np.array([desired_pos[0], desired_pos[1], self._latched_z]), info
+            info.update(triggered=True, mode="lateral(hold)")
+            return self._lateral_escape(drone_pos, desired_pos, obstacle_pos), info
+        self._clear_since = None
 
         # ── Decide vertical vs lateral escape (paper Section III-A/B) ──
         z_obs = obstacle_pos[2]
@@ -88,13 +116,19 @@ class ReactiveEscapeSupervisor:
         can_go_vertical = (z_obs < z_drone) and (z_obs + D < self.p.z_max)
 
         if can_go_vertical:
-            escape = np.array([desired_pos[0], desired_pos[1], self.p.z_max])
+            # Bounded step above the CURRENT height (latched, only ratchets up)
+            # instead of jumping the setpoint to z_max.
+            z_t = min(z_drone + self.p.z_step, self.p.z_max)
+            self._latched_z = z_t if self._latched_z is None else max(self._latched_z, z_t)
+            self._active_mode = "vertical"
+            escape = np.array([desired_pos[0], desired_pos[1], self._latched_z])
             info["triggered"] = True
             info["mode"] = "vertical"
             return escape, info
 
         # ── Lateral tangential escape (Eq. 15/16) ───────────────────
         escape = self._lateral_escape(drone_pos, desired_pos, obstacle_pos)
+        self._active_mode = "lateral"
         info["triggered"] = True
         info["mode"] = "lateral"
         return escape, info
