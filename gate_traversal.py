@@ -1,36 +1,29 @@
 """
 gate_traversal.py
 ────────────────────────────────────────────────────────────────────────
-Perception-driven passage through a "gate": a window, or the gap above /
-below a bar. Replaces "plan RRT* through it and hope" with an explicit
-scout → cache → midline → lane → verify → pass sequence:
+Perception-driven passage through the course's "gates". Every gate runs
+the same DETECT → ANCHOR → MOVE cycle: measure the structure with the
+forward depth camera, correct the mission frame against its known course
+position, then fly short, verified, straight legs. Nothing is re-planned
+while the drone is moving.
 
-  1. APPROACH  Fly (via the caller's planner) to a standoff point in front
-               of the gate plane.
-  2. SCOUT     Sweep vertically at the standoff so the forward depth camera
-               (which only sees about ±28° vertically) observes the whole
-               gate region: frame, bar, floor and the free space between.
-  3. CACHE     Snapshot the obstacle points in a thin slab around the gate
-               plane. They are kept for the whole traversal and no longer
-               depend on the rolling map's decay or the current field of view.
-  4. MIDLINE   In the gate plane (Y–Z), choose the observed-FREE cell with
-               the largest clearance to every cached obstacle AND to every
-               unobserved cell: the middle of the opening (window centre,
-               halfway between the bar and the floor). Position noise is
-               absorbed by that clearance margin.
-  5. LANE      Lock Y and Z to the midline. The lane half-width is the
-               clearance minus the drone radius; progress along X is
-               allowed only while the drone is inside the lane.
-  6. VERIFY    Once aligned, check the live depth cloud: no obstacle points
-               inside the lane corridor between the drone and the plane
-               (the gate's edges must be OUTSIDE the corridor). Otherwise
-               re-scout.
-  7. PASS      Advance along X in small steps through the plane to the exit
-               point, re-centring whenever the drone drifts out of the lane.
+  WINDOW  wall_anchor (X from the wall face) → heading_fix (yaw from the
+          wall's skew) → visual_align (WindowFinder + GapEstimator: rays
+          that land BEHIND the wall paint the opening; a per-edge filter
+          converges its four edges, moving the viewpoint toward any edge
+          cut by the image border) → align on the centre → camera verify
+          → pass.
+  BAR     beam_align (find the bar, range-servo to the standoff, filter
+          its height; rejected if far from the known height) → pass height
+          from the task (over / under) → _follow_bars: progress in COURSE
+          coordinates from camera range to bars / landmarks ahead (the
+          low-altitude flow EKF under-reads ×2–3), lidar-held height,
+          lateral tracking on post pairs, then frame X correction.
+  COLUMN  drone-relative detection → anchor → sideways range-servo to the
+          pass offset → forward past it.
 
-Gate definitions only give the plane's X, which side to prefer (a coarse
-Y/Z search window) and standoff/exit distances. The actual opening is
-measured from sensor data, not hard-coded.
+Fallback for windows/bars: map scouting (the rolling OctoMap) → midline
+of the observed opening → verify → pass.
 """
 
 import asyncio
@@ -914,7 +907,7 @@ class GateTraverser:
         n, rej, last_log = 0, 0, 0.0
         # SEARCH: at the viewpoint, step up/down until the beam shows up
         # (the pitched camera's vertical window is narrow close to a bar).
-        z_view0, x_view0 = float(target[2]), float(target[0])
+        x_view0 = float(target[0])
         # (dx, dz) around the viewpoint; the back-offs (dx<0) recover a
         # viewpoint that ended up too close to / over the bar.
         scan = [(0.0, 0.0), (0.0, 0.3), (0.0, -0.3), (-0.5, 0.0), (-0.5, 0.3),

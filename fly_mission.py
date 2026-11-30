@@ -1,27 +1,23 @@
 """
 fly_mission.py
 ────────────────────────────────────────────────────────────────────────
-REAL-TIME / SENSOR-DRIVEN MISSION RUNNER
+MISSION RUNNER: IMAV 2026 indoor course on PX4 SITL + Gazebo.
 
-Replaces the old hardcoded SEGMENTS list + single-shot RRT* per segment
-with:
-  1. A rolling local OctoMap (env_checker.MapEnvironment) built live
-     from stereo depth + ground lidar via sensor_interface.py + mapping.py.
-  2. A background REPLAN LOOP that re-runs RRT* toward the current
-     coarse goal whenever the map changes enough or the path ahead
-     becomes blocked, instead of planning once from a hand-placed
-     waypoint list.
-  3. A high-rate REACTIVE ESCAPE LAYER (reactive_escape.py, implementing
-     Santos et al. 2015 Section III) that can preempt the current
-     setpoint for imminent threats faster than replanning ever could.
+  • Sensors (sensor_interface.py): forward depth camera (OAK-D Lite, 15°
+    nose-down), downward ToF lidar, downward optical flow. PX4's EKF fuses
+    flow + lidar + IMU (no GPS); this script adds course-level corrections
+    on top of that (height calibration, frame X/Y/yaw anchoring).
+  • Stages (SEGMENTS): straight "direct" legs and perception-driven gates
+    (gate_traversal.py: windows, bars over/under, a column). The active
+    stage is resolved from the drone's POSITION along the course, so a
+    retry or a knock-off resumes at the right place.
+  • Backup planner: a rolling OctoMap (env_checker.py, mapping.py) is built
+    live the whole flight. If a straight leg fails, it is re-flown with
+    background RRT* replanning (rrt_planner.py) under the reactive escape
+    layer (reactive_escape.py, Santos et al. 2015). The map also backs
+    the gates' map-scouting fallback and is published to RViz.
 
-Only the COARSE_GOALS list below is "hardcoded" now, and it represents
-task-level intent (e.g. "go through the far doorway, then land near
-the marker") rather than a hand-tuned flight path through known
-obstacles — the kind of thing you'd realistically get from a mission
-file or operator click-on-map, not from pre-surveying the obstacle course.
-
-See ARCHITECTURE.md for the full design rationale and hardware porting notes.
+See README.md and docs/ for the design and the reasoning behind it.
 """
 
 import asyncio
@@ -816,6 +812,30 @@ async def fly_segment(seg, navigator, live_pose, send_setpoint, viz,
         await asyncio.sleep(0.1)
 
 
+RRT_BACKUP_MARGIN_M = 1.0     # planning box around start/goal for the backup leg
+RRT_BACKUP_Z = (0.5, 5.2)
+RRT_BACKUP_RADIUS_M = 0.35    # drone radius + margin used by the planner
+
+
+async def fly_rrt_backup(seg, navigator, live_pose, send_setpoint, viz,
+                         override_state, current_planner_setpoint):
+    """Backup for a failed straight ("direct") leg: plan around whatever
+    blocked it in the live map with RRT*, under the reactive escape layer."""
+    p, _ = live_pose.get_pose()
+    if p is None:
+        return False
+    goal = [float(v) for v in seg["goal"]]
+    m = RRT_BACKUP_MARGIN_M
+    bounds = [(min(p[0], goal[0]) - m, max(p[0], goal[0]) + m),
+              (min(p[1], goal[1]) - m, max(p[1], goal[1]) + m),
+              RRT_BACKUP_Z]
+    print(f"\n[BACKUP] {seg['label']}: straight leg failed — RRT* replanning on the live map")
+    backup = {"label": f"{seg['label']} (RRT* backup)", "goal": goal,
+              "bounds": bounds, "radius": RRT_BACKUP_RADIUS_M}
+    return await fly_segment(backup, navigator, live_pose, send_setpoint, viz,
+                             override_state, current_planner_setpoint)
+
+
 # Hard HORIZONTAL speed caps inside PX4 (applied after takeoff): the optical-flow EKF loses track above ~1 m/s
 # at 3–4 m height (flow dropped out and the estimate drifted ~1.8 m in the
 # 11_37_14 log), so cap it in the autopilot no matter what setpoints arrive.
@@ -1274,6 +1294,13 @@ async def run_mission():
                 tick = lambda g=nxt_g, ys=ys: traverser.wall_yaw_tick(g, ys)
             ok = await fly_direct(seg, live_pose, send_setpoint, viz, tick=tick)
             reactive_enabled["on"] = True
+            if not ok:
+                # BACKUP: the straight leg did not arrive (blocked / pushed
+                # off). Re-fly it with the map-based planner: rolling OctoMap
+                # + RRT* replanning + reactive escape. Only runs on failure,
+                # so a normal mission never changes.
+                ok = await fly_rrt_backup(seg, navigator, live_pose, send_setpoint, viz,
+                                          override_state, current_planner_setpoint)
         elif "gate" in seg:
             reactive_enabled["on"] = False   # the lane is verified; escapes would push into the frame
             ok = await traverser.traverse(seg["gate"])

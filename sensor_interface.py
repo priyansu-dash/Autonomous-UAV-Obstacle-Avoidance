@@ -28,7 +28,7 @@ rates (depth cameras are slow, IMU/flow are fast) from the control loop.
 import time
 import threading
 import numpy as np
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional, List, Callable
 
 

@@ -11,11 +11,8 @@
 
 ## Architecture Summary
 
-The mission uses a **two-layer control architecture**:
-- **Deliberative layer:** RRT\* replanning (~0.7 Hz) against a live rolling OctoMap built from stereo depth + ground lidar.
-- **Reactive layer:** Fast tangential/vertical escape supervisor (~15 Hz) for imminent obstacle threats (Santos et al. 2015).
-
-See [architecture_new.md](architecture_new.md) for full design details.
+Perception-driven stages (detect → anchor → move) fly the course; a rolling OctoMap with RRT\*
+replanning and a reactive escape layer is the backup planner. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -62,7 +59,7 @@ The mission will:
 3. Start the sensor bus (stereo depth, ground lidar, optical flow).
 4. Begin building the rolling OctoMap from live sensor data.
 5. Launch background tasks: telemetry → pose, map decay, reactive escape.
-6. Navigate toward each coarse goal via continuous RRT\* replanning.
+6. Fly the course stage by stage (direct legs + perception-driven gates; RRT\* backup on a failed leg).
 7. Hold final position until Ctrl+C → land.
 
 ### Stop the Simulation
@@ -102,11 +99,10 @@ rm -rf ~/.ros/log/*
 
 ## Sensor Configuration Notes
 
-The drone model requires a URDF with four sensors:
+The drone model requires a URDF with three sensors:
 - **Forward-facing RGB-D / stereo camera** → publishes `sensor_msgs/PointCloud2`
 - **Down-facing ground lidar** → publishes `sensor_msgs/Range`
-- **Forward-facing optical flow** → publishes body-frame velocity
-- **Down-facing Logitech webcam** → auxiliary (not yet wired into the pipeline)
+- **Down-facing optical flow** → fused by PX4 EKF2
 
 Sensor extrinsics (`cam_R`, `cam_t` in `fly_mission.py:build_sensor_bus()`) must match the actual URDF mount poses. Adjust these when changing the drone model.
 

@@ -7,12 +7,11 @@ import time
 
 class MapEnvironment:
     """
-    Same public interface as the original static-map version
-    (`is_point_occupied`, `is_sphere_free`, `is_line_free`, `debug_point`),
-    so rrt_planner.py needs ZERO changes.
+    Rolling local occupancy map with the query interface the planners use
+    (`is_point_occupied`, `is_sphere_free`, `is_line_free`,
+    `nearest_obstacle`).
 
-    What's different: instead of loading a pre-built world_map.bt once,
-    this now owns a live OctoMap that grows/updates as `ingest_point_cloud`
+    It owns a live OctoMap that grows/updates as `ingest_point_cloud`
     is called from the sensor bus (stereo depth + ground lidar). This is
     the "rolling local map" — it only needs to be locally accurate around
     the drone, not a full pre-surveyed map, which is what makes it usable
@@ -217,12 +216,6 @@ class MapEnvironment:
                     print(f"  [BLOCKED] at {pt} (r={r:.3f}m, step {i}/{steps})")
                 return False
         return True
-
-    def debug_point(self, point, label="POINT"):
-        pt = np.array(point, dtype=np.float64)
-        occ = self.is_point_occupied(pt)
-        status = "OCCUPIED" if occ else "FREE"
-        print(f"  [{label}] {pt} -> {status}")
 
     def nearest_obstacle(self, from_point, search_radius=3.0, coarse_step=None, min_z=None):
         """

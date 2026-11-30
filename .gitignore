@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+gate_dumps/
+mission_log.txt
+*.mkv
+*.mp4
