@@ -841,6 +841,9 @@ class GateTraverser:
                 float(np.percentile(band[:, 1], 97)), float(np.percentile(band[:, 1], 3)),
                 len(band))
 
+    BEAM_PRIOR_TOL = 0.30    # measured bar height must be within this of the course's
+                             # (red 4.35 vs 4.36, blue 0.91 vs 0.88 in good runs)
+
     async def beam_align(self, gate, timeout=35.0):
         """Active vision on a beam: hold a viewpoint with the beam on the
         optical axis, KF its height + plane X (noise ∝ d², gated), then turn
@@ -861,11 +864,40 @@ class GateTraverser:
                 # going UP (e.g. from the low blue-bar lane to the tube bar):
                 # climb first — moving forward low (flow under-reads ×2.5)
                 # could slide under the next bar before the climb.
-                await self._goto(np.array([p[0], p[1], target[2]]), tol=0.15, timeout=12.0)
+                # Starting LOW (after the blue bars): the bar ahead is in view
+                # from here (it was ranged all through the bar pass), but was
+                # lost after climbing first (08:34). Close in by camera range
+                # at THIS height, then climb straight up at the standoff.
+                # Range-servoing cannot slide under the bar.
+                if p[2] < 1.0 and self.measure_beam(gate, x_center=p[0] + gate.standoff + 1.0,
+                                                    x_win=2.5) is not None:
+                    print(f"  [BEAM] {gate.label}: bar in view from Z={p[2]:.2f} — "
+                          f"servo at this height, then climb")
+                    # Low down the bar leaves the top of the image as we close
+                    # in (09:xx: lost at 1.78 m, then crept on and the fallback
+                    # mis-detected): NO creeping, give up after 0.8 s unseen.
+                    ok_low = await self._servo_range(gate, gate.standoff, target[1], float(p[2]),
+                                                     creep=False, lost_s=0.8)
+                    q = self._pos()
+                    if ok_low:
+                        await self._goto(np.array([q[0], q[1], target[2]]), tol=0.15, timeout=12.0)
+                        target[0], target[1] = q[0], q[1]
+                        servo_x = gate.plane_x
+                        p = None
+                    else:
+                        # lost: climb RIGHT HERE (not back at the start point),
+                        # then range-servo from the climbed height below
+                        print(f"  [BEAM] {gate.label}: lost the bar low — climbing at "
+                              f"X={q[0]:.2f} to Z={target[2]:.2f}")
+                        p = q
+                if p is not None:
+                    await self._goto(np.array([p[0], p[1], target[2]]), tol=0.15, timeout=12.0)
                 # Then close in on the bar by CAMERA RANGE, not EKF X: low
                 # down the flow EKF under-reads ×2–3, and a blind 1.8 m leg
                 # carried the drone ~5 m, past the tube bar (08:05 run).
-                if await self._servo_range(gate, gate.standoff, target[1], target[2]):
+                if p is None:
+                    pass                                # already at the standoff
+                elif await self._servo_range(gate, gate.standoff, target[1], target[2]):
                     target[0] = gate.standoff_x
                     servo_x = gate.plane_x                # bar seen here (frame X may be off)
                 else:
@@ -878,6 +910,7 @@ class GateTraverser:
         est = {"z": None, "x": None}
         var = {"z": 1.0, "x": 1.0}
         lat = {"seq": getattr(self.bridge, "cloud_seq", 0), "t": 0.0, "errs": []}
+        yst = self.yaw_state()
         n, rej, last_log = 0, 0, 0.0
         # SEARCH: at the viewpoint, step up/down until the beam shows up
         # (the pitched camera's vertical window is narrow close to a bar).
@@ -900,6 +933,21 @@ class GateTraverser:
             # search around where the servo actually saw the bar; red/blue
             # bars (no servo) keep searching around the course position.
             mb = self.measure_beam(gate, x_center=servo_x)
+            if mb is not None and est["x"] is not None:
+                self._bar_yaw_tick(gate, p, yst)
+            if mb is not None and gate.beam_z is not None:
+                # Plausibility vs the KNOWN bar height, in TRUE height (frame Z
+                # corrected by the lidar): 09:xx run took something at true
+                # ≈-0.2 m (frame 0.58, frame 0.76 m off) for the tube bar
+                # (1.01), "passed over" at true 0.39 m — i.e. under it.
+                zl = self.agl_fn() if self.agl_fn is not None else None
+                bz_true = mb[1] - (p[2] - zl) if zl is not None else mb[1]
+                if abs(bz_true - gate.beam_z) > self.BEAM_PRIOR_TOL:
+                    rej += 1
+                    if time.time() - last_log > 1.0:
+                        print(f"  [BEAM] {gate.label}: rejected beam at true Z={bz_true:.2f} "
+                              f"(known {gate.beam_z:.2f})")
+                    mb = None
             if mb is not None:
                 bx, bz, _, _, cnt = mb
                 d = max(bx - p[0], 0.3)
@@ -1033,7 +1081,7 @@ class GateTraverser:
             return self.k_hint[1]
         return self.K_PRIOR_LOW if z < 0.8 else (1.5 if z < 2.0 else 1.0)
 
-    async def _servo_range(self, gate, dist, y, z, timeout=30.0):
+    async def _servo_range(self, gate, dist, y, z, timeout=30.0, creep=True, lost_s=None):
         """Fly along X until the camera's range to the gate's bar is `dist`.
         The range is in REAL metres, so EKF scale errors only slow the
         convergence instead of carrying the drone past the bar. Y is held on
@@ -1042,6 +1090,7 @@ class GateTraverser:
         lat = {"seq": getattr(self.bridge, "cloud_seq", 0), "t": 0.0, "errs": []}
         t0, good, last_seen, crept = time.time(), 0, time.time(), 0.0
         first = None                                    # (EKF x, range) for the scale
+        yst = self.yaw_state()
         p0 = self._pos()
         hold = np.array([p0[0], y, z])
         last_log = 0.0
@@ -1073,20 +1122,60 @@ class GateTraverser:
                 if time.time() - last_log > 1.0:
                     last_log = time.time()
                     print(f"  [SERVO] {gate.label}: range {rng:.2f} m → {dist:.2f} m")
-            elif time.time() - last_seen > self.SERVO_LOST_S:
+            elif time.time() - last_seen > (self.SERVO_LOST_S if lost_s is None else lost_s):
                 print(f"  [SERVO] {gate.label}: bar not in view — holding (crept {crept:.2f} m)")
                 await self._hold(self._pos(), 0.5)
                 return False
-            elif crept < 1.0 and time.time() - last_seen > 1.0:
+            elif creep and crept < 1.0 and time.time() - last_seen > 1.0:
                 # not seen yet: creep slowly (the bar may still be out of view)
                 d = self.SERVO_CREEP * 0.1
                 hold = np.array([hold[0] + d, y, z])
                 crept += d
             if gate.post_half is not None:
                 self._lateral_track(marks, p[0], p, lat)
+            if mb is not None:
+                self._bar_yaw_tick(gate, p, yst)
             await self.send(hold)
             await asyncio.sleep(0.1)
         return False
+
+    async def wall_anchor(self, gate, frames=5):
+        """Window walls: find the wall face as the dominant depth plane in
+        the window's Y/Z region (any X ahead), anchor the frame X on it.
+        Drone-relative depth, so it is immune to the EKF X error."""
+        (ylo, yhi), (zlo, zhi) = gate.y_range, gate.z_range
+        xs, seq, t0 = [], getattr(self.bridge, "cloud_seq", 0), time.time()
+        hold = self._pos()
+        while len(xs) < frames and time.time() - t0 < 3.0:
+            if getattr(self.bridge, "cloud_seq", 0) != seq:
+                seq = self.bridge.cloud_seq
+                cloud = getattr(self.bridge, "last_cloud_world", None)
+                p = self._pos()
+                if cloud is not None and len(cloud) and p is not None:
+                    m = (cloud[:, 0] > p[0] + 0.3) & (cloud[:, 0] < p[0] + 4.0) & \
+                        (cloud[:, 1] > ylo - 1.0) & (cloud[:, 1] < yhi + 1.0) & \
+                        (cloud[:, 2] > zlo - 0.5) & (cloud[:, 2] < zhi + 0.5)
+                    c = cloud[m, 0]
+                    if len(c) >= 150:
+                        h, e = np.histogram(c, bins=np.arange(c.min(), c.max() + 0.05, 0.05))
+                        i = int(np.argmax(h))
+                        if h[i] >= 100:
+                            face = c[(c >= e[i] - 0.05) & (c <= e[i + 1] + 0.05)]
+                            xs.append(float(np.percentile(face, 10)) + 0.055)
+            await self.send(hold)
+            await asyncio.sleep(0.1)
+        if len(xs) < 3 or np.ptp(xs) > 0.15:
+            print(f"  [WALL] {gate.label}: wall face not measured ({len(xs)} frames)")
+            return False
+        x = float(np.median(xs))
+        if abs(x - gate.nominal_x) > 2.0:
+            print(f"  [WALL] {gate.label}: wall at X={x:.2f} implausible — ignored")
+            return False
+        print(f"  [WALL] {gate.label}: wall face at frame X={x:.2f} ({len(xs)} frames)")
+        gate.plane_x = x
+        self.anchor_x(gate)
+        gate.structure_seen = None
+        return True
 
     # ── heading (yaw) fix ───────────────────────────────────────────
     YAW_MIN_DEG = 1.0        # smaller errors are left alone
@@ -1159,6 +1248,71 @@ class GateTraverser:
         elif len(ys["errs"]) > 6:
             ys["errs"] = ys["errs"][-3:]
 
+    def _yaw_feed(self, ys, deg, tag):
+        """Common accept/apply for continuous heading tracking: 3 readings
+        within 2°, half gain, at most every YAW_TRACK_PERIOD s."""
+        if deg is not None:
+            ys["errs"].append(deg)
+        now = time.time()
+        e3 = ys["errs"][-3:]
+        if len(e3) == 3 and np.ptp(e3) <= 2.0 and now - ys["t"] > self.YAW_TRACK_PERIOD:
+            e = float(np.median(e3))
+            ys["errs"], ys["t"] = [], now
+            if self.YAW_MIN_DEG <= abs(e) <= self.YAW_MAX_DEG:
+                step = self.YAW_TRACK_GAIN * e
+                self.rotate_yaw(math.radians(step))
+                print(f"  [YAW] {tag}: skewed {e:+.1f}° → frame rotated {step:+.1f}°")
+        elif len(ys["errs"]) > 6:
+            ys["errs"] = ys["errs"][-3:]
+
+    @staticmethod
+    def yaw_state():
+        return {"seq": -1, "t": time.time(), "errs": []}
+
+    def _wall_face_slope(self, gate, p, rmin=1.0, rmax=4.5):
+        """dX/dY of a window wall's face found as the dominant depth plane in
+        the window's Y/Z region ahead (independent of the frame X error)."""
+        cloud = getattr(self.bridge, "last_cloud_world", None)
+        if cloud is None or len(cloud) == 0:
+            return None
+        (ylo, yhi), (zlo, zhi) = gate.y_range, gate.z_range
+        m = (cloud[:, 0] > p[0] + rmin) & (cloud[:, 0] < p[0] + rmax) & \
+            (cloud[:, 1] > ylo - 1.0) & (cloud[:, 1] < yhi + 1.0) & \
+            (cloud[:, 2] > zlo - 0.5) & (cloud[:, 2] < zhi + 0.5)
+        c = cloud[m]
+        if len(c) < 150:
+            return None
+        h, e = np.histogram(c[:, 0], bins=np.arange(c[:, 0].min(), c[:, 0].max() + 0.1, 0.1))
+        i = int(np.argmax(h))
+        face = c[(c[:, 0] >= e[i] - 0.15) & (c[:, 0] <= e[i + 1] + 0.15)]
+        return self._fit_slope(face)
+
+    def wall_yaw_tick(self, gate, ys):
+        """Non-blocking: heading tracking on the next window's wall while
+        flying a direct leg toward it (called every setpoint tick)."""
+        if self.rotate_yaw is None or getattr(self.bridge, "cloud_seq", 0) == ys["seq"]:
+            return
+        ys["seq"] = self.bridge.cloud_seq
+        p = self._pos()
+        if p is None:
+            return
+        k = self._wall_face_slope(gate, p)
+        self._yaw_feed(ys, None if k is None else math.degrees(math.atan(k)),
+                       f"leg to {gate.label}, wall")
+
+    def _bar_yaw_tick(self, gate, p, ys):
+        """Non-blocking: heading tracking on THIS gate's bar while approaching
+        / hovering to measure it (bar ≥ FIX_MIN_RANGE ahead)."""
+        if self.rotate_yaw is None or gate.beam_z is None or \
+                getattr(self.bridge, "cloud_seq", 0) == ys["seq"]:
+            return
+        ys["seq"] = self.bridge.cloud_seq
+        if gate.plane_x - p[0] < self.FIX_MIN_RANGE:
+            return
+        k = self._bar_slope(gate.plane_x, gate.beam_z, gate.y_range)
+        self._yaw_feed(ys, None if k is None else math.degrees(math.atan(k)),
+                       f"{gate.label} approach, bar")
+
     async def heading_fix(self, gate):
         """A bar / wall square to the course looks skewed by the EKF heading
         error (flow-only EKF: 5–10°, which made every '+X' leg drift left).
@@ -1227,6 +1381,12 @@ class GateTraverser:
             return await self.column_pass(gate)
         # Primary: live window detector (follow the opening, then size it).
         if gate.kind == "window":
+            # Anchor X on the wall's measured distance BEFORE choosing the
+            # viewpoint: with a 0.9 m X error (08:43) view 1 was 0.6 m from
+            # the wall, the window overflowed the image and failed.
+            if await self.wall_anchor(gate):
+                vp, _ = self.viewpoint(gate, *gate.z_range, 0.5 * sum(gate.y_range))
+                await self._settle(vp, tol=0.15, hold=0.5)
             await self.heading_fix(gate)
             vis = await self.visual_align(gate)
             if vis is not None:
@@ -1481,6 +1641,9 @@ class GateTraverser:
 
     # ── multi-bar stage: course-coordinate tracking ─────────────────
     FOLLOW_STEP = 0.35       # forward lead in REAL metres (÷k in the EKF frame); 0.15 crawled at ~0.04 m/s
+    FOLLOW_STEP_UNDER = 0.22 # UNDER passes (low, flow under-reads): slower → better flow, less overshoot
+    UNDER_BAR_TIMEOUT = 120.0  # per bar, UNDER passes (slower, so more time)
+    UNDER_EXIT_TIMEOUT = 20.0  # exit leg, UNDER passes (default 10 s)
     SCALE_MIN, SCALE_MAX = 0.8, 8.0
     K_PRIOR_LOW = 2.5        # true m per EKF m when flying low (flow under-reads)
 
@@ -1495,10 +1658,14 @@ class GateTraverser:
         return z_c + (state.get("off") or 0.0)
 
     LAT_FOV_HALF_DEG = 36.5  # depth camera horizontal half-FOV
-    LAT_MAX_INNOV = 0.30     # one fix may not claim more than this offset (m)
+    LAT_MAX_INNOV = 0.50     # a fix claiming more than this is a mis-detection (m)
+                             # (1.2 let a -0.73 m tube-pair fix through, 09:xx run)
+    LAT_BUDGET = 0.60        # max total in-pass Y correction (m); unbounded steered
+                             # the drone +0.54 m sideways out of the lane
+    LAT_FAR = 1.5            # use a pair only up to min range + this (was 2.5)
     LAT_AGREE = 0.12         # 3 consecutive fixes must agree within this (m)
-    LAT_STEP = 0.08          # max frame-Y correction per update (m)
-    LAT_BUDGET = 0.40        # max total in-pass Y correction (m)
+    LAT_STEP = 0.10          # max frame-Y correction per update (m) ...
+    LAT_PERIOD = 0.7         # ... at most this often (s) → ≤0.14 m/s, follows real drift
 
     def _lateral_track(self, marks, cx, p, lat):
         """While flying low, keep the frame's Y on the course from the post
@@ -1507,19 +1674,28 @@ class GateTraverser:
         the drone into both supports of bar 2:
           • only full PAIRS, and only from a range where both posts are in
             the camera's FOV (half/tan(FOV/2) + 0.3 m);
-          • innovation gate ±0.30 m, 3 fixes agreeing within 0.12 m;
-          • half gain, ≤0.08 m per update, ≤0.40 m in total per pass."""
+          • 3 consecutive fixes agreeing within 0.12 m (the bad run's fixes
+            jumped 0.5–1 m frame to frame; real drift is smooth), |fix| ≤1.2 m;
+          • rate-limited, NO total budget: a steady real drift (08:34, the
+            exit of the blue bars) must be followed all the way, and the old
+            ±0.30 m gate / 0.40 m budget locked it out once it grew."""
         if self.shift_y is None or getattr(self.bridge, "cloud_seq", 0) == lat["seq"]:
             return
         lat["seq"] = self.bridge.cloud_seq
+        nearer_half = None
         for (mx, mz, mr, half) in marks:
             if half is None:
                 continue
             rng = mx - cx
             min_rng = half / math.tan(math.radians(self.LAT_FOV_HALF_DEG)) + 0.3
             if rng < min_rng:
+                if rng > 0.3 and nearer_half is None:
+                    nearer_half = half                     # this structure is still AHEAD
                 continue                                   # posts not both in view
-            if rng > min_rng + 2.5:
+            if nearer_half is not None and abs(nearer_half - half) > 0.1:
+                break      # don't look PAST a different, nearer frame (bar 2's posts
+                           # in front of the tube's gave a false −0.73 m centre)
+            if rng > min_rng + self.LAT_FAR:
                 break                                      # too far for a precise fix
             r = self.post_centre(p[0] + rng, half, avoid_z=mz, y_pred=0.0)
             if r is not None and r[1] == 2 and abs(r[0]) <= self.LAT_MAX_INNOV:
@@ -1529,12 +1705,13 @@ class GateTraverser:
             break
         lat["errs"] = lat["errs"][-3:]
         now = time.time()
-        if len(lat["errs"]) == 3 and np.ptp(lat["errs"]) <= self.LAT_AGREE and now - lat["t"] > 1.0:
+        if len(lat["errs"]) == 3 and np.ptp(lat["errs"]) <= self.LAT_AGREE and \
+                now - lat["t"] > self.LAT_PERIOD:
             e = float(np.median(lat["errs"]))
             lat["errs"], lat["t"] = [], now
             used = lat.get("used", 0.0)
-            if abs(e) > 0.05:
-                step = float(np.clip(0.5 * e, -self.LAT_STEP, self.LAT_STEP))
+            if abs(e) > 0.04:
+                step = float(np.clip(0.6 * e, -self.LAT_STEP, self.LAT_STEP))
                 step = float(np.clip(step, -self.LAT_BUDGET - used, self.LAT_BUDGET - used))
                 if abs(step) > 0.01:
                     self.shift_y(step)
@@ -1563,6 +1740,11 @@ class GateTraverser:
         Bar i passed ⇔ course_x ≥ bar_i + bar radius + drone radius.
         Finally the mission frame's X is corrected to course coordinates.
         """
+        under = gate.task == "under"
+        step = self.FOLLOW_STEP_UNDER if under else self.FOLLOW_STEP
+        if under:
+            timeout = max(timeout, self.UNDER_BAR_TIMEOUT)
+        exit_timeout = self.UNDER_EXIT_TIMEOUT if under else 10.0
         bars = [gate.nominal_x] + gate.extra_bars
         marks = [(x, gate.beam_z, gate.beam_r, gate.post_half) for x in bars] + \
             [tuple(m) + (None,) * (4 - len(m)) for m in gate.landmarks]
@@ -1580,6 +1762,38 @@ class GateTraverser:
 
         def course_of(px):
             return fix[1] + k * (px - fix[0])
+
+        # OVER passes only (red bar, tube bar): while the down lidar looks at
+        # the bar (AGL ≈ pass height − bar height) PX4 scales flow by that
+        # short range and the EKF X jumped BACK 0.4 m while the drone flew on
+        # (09:15 run: EKF -9.98 → -10.37 over the red bar, real drone ended
+        # past the blue bars). We only ever command forward, so on these
+        # passes course progress is (a) pinned to the bar when the lidar sees
+        # it directly below and (b) never allowed to go backward.
+        over = gate.task == "over"
+        prog = {"max": None, "hit": set()}
+        if over and gate.beam_z is not None:
+            z_min = gate.beam_z + gate.beam_r + self.radius + 0.25     # TRUE (lidar) height
+            if z_c < z_min:
+                print(f"  [BARS] pass height {z_c:.2f} below the safe {z_min:.2f} over the "
+                      f"known bar — raised")
+                z_c = z_min
+
+        def over_guard(p, cx, bar_x):
+            if not over:
+                return cx
+            zl = self.agl_fn() if self.agl_fn is not None else None
+            if bar_x is not None and zl is not None and bar_x not in prog["hit"] and \
+                    abs(zl - (z_c - gate.beam_z)) < 0.25:
+                prog["hit"].add(bar_x)
+                if cx < bar_x:
+                    print(f"  [BARS] lidar sees the bar below (AGL {zl:.2f}) → course X "
+                          f"{cx:.2f} → {bar_x:.2f}")
+                    cx = bar_x
+            if prog["max"] is not None and cx < prog["max"]:
+                cx = prog["max"]                               # EKF went back, drone did not
+            prog["max"] = cx
+            return cx
 
         for i in range(start_bar, len(bars)):
             t0 = time.time()                                   # time limit PER bar
@@ -1627,6 +1841,11 @@ class GateTraverser:
                         fix = (float(p[0]), float(course))
                         fixes += 1
                     cx = course_of(p[0])
+                if seen is not None:
+                    prog["max"] = cx                           # camera fix is the truth
+                g = cx if seen is not None else over_guard(p, cx, bars[i])
+                if g != cx:
+                    cx, fix = g, (float(p[0]), float(g))
                 z_cmd = self._lidar_z_cmd(z_c, p, zstate)
                 self._yaw_track(marks, cx, p, yst)
                 self._lateral_track(marks, cx, p, lat)
@@ -1640,21 +1859,76 @@ class GateTraverser:
                 if cx >= clear_at:
                     print(f"  [BARS] ✓ bar {i + 1} passed: course X={cx:.2f} ≥ {clear_at:.2f}")
                     break
-                await self.send(np.array([p[0] + self.FOLLOW_STEP / max(k, 1.0), y_c, z_cmd]))
+                # OVER passes: never advance toward the bar while the LIDAR
+                # (true height; before the bar it sees the floor) says we are
+                # below the bar top. _lidar_z_cmd ignores the lidar when it is
+                # >0.4 m from the EKF, and a 0.76 m frame error flew the
+                # drone UNDER the tube bar. Climb on the lidar, then go.
+                fwd = step / max(k, 1.0)
+                if over and cx < bars[i] - 0.3:
+                    zl = self.agl_fn() if self.agl_fn is not None else None
+                    if zl is not None and zl < gate.beam_z + gate.beam_r + self.radius:
+                        fwd = 0.0
+                        z_need = max(z_c, gate.beam_z + gate.beam_r + self.radius + 0.25)
+                        z_cmd = p[2] + float(np.clip(z_need - zl, 0.0, 0.4))
+                        if now - prog.get("low_log", 0.0) > 1.0:
+                            prog["low_log"] = now
+                            print(f"  [BARS] too low for the bar (lidar {zl:.2f} < "
+                                  f"{gate.beam_z + gate.beam_r + self.radius:.2f}) — "
+                                  f"holding X, climbing to {z_need:.2f}")
+                await self.send(np.array([p[0] + fwd, y_c, z_cmd]))
                 await asyncio.sleep(0.1)
         # exit a little further at the same (lidar-held) height, then fix the frame
         target = bars[-1] + gate.exit_dist
         t1 = time.time()
-        while time.time() - t1 < 10.0:
+        while time.time() - t1 < exit_timeout:
             p = self._pos()
             if p is None:
                 await asyncio.sleep(0.05)
                 continue
-            if course_of(p[0]) >= target - 0.1:
+            cx = course_of(p[0])
+            # keep ranging the bar ahead (tube) on the exit leg: dead
+            # reckoning here left the frame X ~1.3 m off for stage 4
+            for (mx, mz, mr, _h) in marks:
+                if mx - cx < self.FIX_MIN_RANGE:
+                    continue
+                mb = self.measure_beam(gate, x_center=p[0] + (mx - cx), x_win=0.9, z_center=mz, r=mr)
+                if mb is not None and abs(mb[1] - mz) < 0.25 and mb[0] - p[0] >= self.FIX_MIN_RANGE:
+                    course = mx - (mb[0] - p[0])
+                    if abs(course - cx) <= self.FIX_GATE_M:
+                        fix = (float(p[0]), float(course))
+                        cx = course
                 break
-            await self.send(np.array([p[0] + self.FOLLOW_STEP / max(k, 1.0), y_c,
+            g = over_guard(p, cx, None)
+            if g != cx:
+                cx, fix = g, (float(p[0]), float(g))
+            self._lateral_track(marks, cx, p, lat)
+            if cx >= target - 0.1:
+                break
+            await self.send(np.array([p[0] + step / max(k, 1.0), y_c,
                                       self._lidar_z_cmd(z_c, p, zstate)]))
             await asyncio.sleep(0.1)
+        # UNDER passes only (blue bars): brake and hover at the exit before
+        # the next stage. Low down the flow EKF under-reads speed, so the
+        # drone was still carrying forward momentum and slid under the tube
+        # bar before stage 4 started. Hold the position where we stopped
+        # (lidar-held height) until nearly still.
+        if gate.task == "under":
+            q = self._pos()
+            if q is not None:
+                hold = np.array([q[0], y_c, self._lidar_z_cmd(z_c, q, zstate)])
+                t2, still = time.time(), 0
+                while time.time() - t2 < 4.0:
+                    q = self._pos()
+                    if q is not None:
+                        hold[2] = self._lidar_z_cmd(z_c, q, zstate)
+                    await self.send(hold)
+                    sp = self._speed()
+                    still = still + 1 if (sp is not None and sp < 0.08) else 0
+                    if still >= 10 and time.time() - t2 > 1.5:
+                        break
+                    await asyncio.sleep(0.1)
+                print(f"  [BARS] exit hover: stopped ({time.time() - t2:.1f} s)")
         p = self._pos()
         cx = course_of(p[0])
         self.k_hint = (float(z_c), float(k))
@@ -1676,27 +1950,45 @@ class GateTraverser:
         """
         p = self._pos()
         z = float(p[2])
-        view = np.array([gate.standoff_x, p[1], z])
+        view = np.array([max(gate.standoff_x, float(p[0]) - 0.05), p[1], z])  # never back toward the tube bar
         print(f"  [COL] {gate.label}: viewpoint X={view[0]:.2f} Y={view[1]:.2f} Z={z:.2f}")
         await self._settle(view, tol=0.15, hold=0.5)
+        # Search DRONE-RELATIVE (0.3–3.0 m ahead of where we are), not in a
+        # ±0.7 m window around the frame's plane X: after the low tube-bar
+        # exit the frame X is dead-reckoned and can be off by more than that,
+        # so the column fell outside the window and was never "seen". And
+        # never back off: behind us is the tube bar (the old 0.4 m back-off
+        # steps reached X=-2.60, BEHIND the tube at -2.2). Instead hold the
+        # X and look from a slightly different height.
         ys, xs = [], []
         seq = getattr(self.bridge, "cloud_seq", 0)
         t0 = time.time()
-        for attempt in range(3):
+        for attempt, dz in enumerate((0.0, 0.3, -0.25)):
             while time.time() - t0 < observe_s * (attempt + 1):
                 if getattr(self.bridge, "cloud_seq", 0) != seq:
                     seq = self.bridge.cloud_seq
-                    for (y, x, n) in self.measure_posts(gate.plane_x, x_win=0.7,
-                                                        y_center=gate.course_y, y_half=0.7):
-                        ys.append(y)
-                        xs.append(x + 0.05)                 # front face → axis
-                        break
+                    q = self._pos()
+                    if q is not None:
+                        for (y, x, n) in self.measure_posts(q[0] + 1.65, x_win=1.35,
+                                                            y_center=gate.course_y, y_half=0.8):
+                            if n < 6 or x - q[0] < 0.3 or abs(x + 0.05 - gate.plane_x) > 1.6:
+                                continue
+                            ys.append(y)
+                            xs.append(x + 0.05)             # front face → axis
+                            break
                 await self.send(view)
                 await asyncio.sleep(0.1)
-            if len(ys) >= 3:
+            if len(ys) >= 3 and np.ptp(xs[-3:]) < 0.25:
                 break
-            view[0] -= 0.4                                  # back off for a wider view
-            print(f"  [COL] column not confirmed — backing off to X={view[0]:.2f}")
+            if attempt < 2:
+                nz = z + (0.3, -0.25)[attempt]
+                if nz < 0.9:
+                    continue
+                view[2] = nz
+                print(f"  [COL] column not confirmed — same X={view[0]:.2f}, looking from Z={nz:.2f}")
+                await self._settle(view, tol=0.15, hold=0.3)
+        if len(ys) >= 3 and view[2] != z:
+            view[2] = z                                     # back to the pass height
             await self._settle(view, tol=0.15, hold=0.3)
         if len(ys) >= 3:
             cy, cx = float(np.median(ys)), float(np.median(xs))
@@ -1724,7 +2016,7 @@ class GateTraverser:
                 best = rel
         return best
 
-    async def _column_servo_pass(self, gate, z, timeout=40.0):
+    async def _column_servo_pass(self, gate, z, timeout=90.0):   # 40 s timed out mid-pass (slow low flight)
         """Pass a single column by servoing on IT (depth = real metres), not
         on scaled EKF legs: the old version divided the sideways leg by the
         low-altitude flow scale (k=3.3), moved ~0.27 m instead of 0.66 m,

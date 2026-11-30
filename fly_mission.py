@@ -971,7 +971,7 @@ async def height_track_loop(live_pose, sensor_src, shift_frame, stop_event):
 SETTLE_SPEED_MS = 0.12       # "arrived" = close AND nearly stopped
 
 
-async def fly_direct(seg, live_pose, send_setpoint, viz, tol=0.15, timeout=60.0):
+async def fly_direct(seg, live_pose, send_setpoint, viz, tol=0.15, timeout=60.0, tick=None):
     """Straight-line leg with no planning: climb/descend vertically to the
     goal height at the current XY, then one horizontal straight line to the
     goal. send_setpoint's slew limiter turns the fixed target into a
@@ -1001,6 +1001,8 @@ async def fly_direct(seg, live_pose, send_setpoint, viz, tol=0.15, timeout=60.0)
               f"{np.round(wp, 2).tolist()}")
         while True:
             await send_setpoint(wp)
+            if tick is not None:
+                tick()                      # e.g. heading tracking on the wall ahead
             viz.publish_markers(goal, None, wp, wp, False, seg["label"])
             p, _ = live_pose.get_pose()
             # Close AND slow: arriving while still moving overshot by 0.5 m
@@ -1262,7 +1264,15 @@ async def run_mission():
 
         if seg.get("direct"):
             reactive_enabled["on"] = False
-            ok = await fly_direct(seg, live_pose, send_setpoint, viz)
+            # Leg toward a window AFTER Window 1 (the column → Window 2 climb
+            # and flight): track heading on that window's wall face. The
+            # takeoff leg is left exactly as it was.
+            nxt_g = SEGMENTS[idx + 1].get("gate") if idx + 1 < len(SEGMENTS) else None
+            tick = None
+            if idx > 1 and nxt_g is not None and nxt_g.kind == "window":
+                ys = traverser.yaw_state()
+                tick = lambda g=nxt_g, ys=ys: traverser.wall_yaw_tick(g, ys)
+            ok = await fly_direct(seg, live_pose, send_setpoint, viz, tick=tick)
             reactive_enabled["on"] = True
         elif "gate" in seg:
             reactive_enabled["on"] = False   # the lane is verified; escapes would push into the frame
