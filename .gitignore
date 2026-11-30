@@ -4,3 +4,4 @@ gate_dumps/
 mission_log.txt
 *.mkv
 *.mp4
+!media/*.mp4

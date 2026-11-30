@@ -9,6 +9,13 @@ position, scale (×2–3 under-read when flying low) and heading (5–10°). Eve
 *detects* its structure with the depth camera, *anchors* the mission frame on the structure's known
 course position, and only then *moves* in short, verified straight legs.
 
+## Demo
+
+Full autonomous run of the course (window → over red bar → under blue bars → over tube bar →
+around the column → window 2), no GPS:
+
+**▶ [Watch the full mission (media/imav_m1.mp4)](media/imav_m1.mp4)**
+
 ---
 
 ## Highlights
